@@ -259,7 +259,8 @@
     .stage-shot {
       border-radius: 16px;
       box-shadow: 0 36px 80px -24px rgba(0, 0, 0, 0.85);
-      border: 1px solid rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      overflow: hidden;
       transition: box-shadow 0.4s var(--ease);
       will-change: transform, opacity;
       background: #111114;
@@ -440,15 +441,24 @@
       width: auto;
       height: auto;
       border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: #111114;
+      overflow: hidden;
       box-shadow: 0 24px 60px -16px rgba(0, 0, 0, 0.8);
       opacity: 0;
       transform: scale(0.94) translateY(16px);
-      transition: opacity 0.55s var(--ease), transform 0.65s var(--ease);
+      transition: opacity 0.55s var(--ease), transform 0.65s var(--ease), border-color 0.45s var(--ease);
       pointer-events: none;
     }
     .pedestal-img.active {
       opacity: 1;
       transform: scale(1) translateY(0);
+    }
+    .sticky-pedestal[data-theme="pro"] .pedestal-img.active {
+      border-color: rgba(234, 179, 8, 0.5);
+    }
+    .sticky-pedestal[data-theme="studio"] .pedestal-img.active {
+      border-color: rgba(56, 189, 248, 0.5);
     }
     .stage-caption {
       display: inline-flex;
@@ -1140,7 +1150,7 @@
       }
 
       // 4. Live Supporters Wall of Fame (reads docs/supporters.json when hosted)
-      fetch("./supporters.json", { cache: "no-store" })
+      fetch("./supporters.json?t=" + Date.now(), { cache: "no-store" })
         .then((r) => (r.ok ? r.json() : []))
         .then((list) => {
           if (!Array.isArray(list) || list.length === 0) return;
