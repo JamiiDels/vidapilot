@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VidaPilot</title>
+  <link rel="stylesheet" href="sidepanel.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Minimalist Brand Header -->
+    <header class="top-header">
+      <div class="brand">
+        <img src="icons/icon48.png" alt="VidaPilot" class="brand-logo" />
+        <div class="brand-meta">
+          <div class="brand-name-row">
+            <span class="brand-name">VidaPilot</span>
+            <span id="brandTierBadge" class="tier-pill hidden">PRO</span>
+          </div>
+          <div class="brand-tag">Browser &amp; Desktop</div>
+        </div>
+      </div>
+      <div class="header-right">
+        <div class="header-btn-pair">
+          <button id="helpToggleBtn" class="mode-pill" title="Help">?</button>
+          <button id="modeToggleBtn" class="mode-pill">Mini</button>
+        </div>
+        <span id="connBadge" class="status-chip offline">
+          <span class="dot"></span><span id="connText">Offline</span>
+        </span>
+      </div>
+    </header>
+
+    <!-- Quick Help ("Tell Your AI to Use This App") Card -->
+    <section id="helpCard" class="glass-card help-card hidden">
+      <div class="row-between">
+        <h2 class="card-title">Tell Your AI to Use This App</h2>
+        <button id="closeHelpBtn" class="icon-close-btn" aria-label="Close">&times;</button>
+      </div>
+      <p class="card-desc">1. Click <strong>Start Control</strong>. 2. Paste this prompt into ChatGPT, Gemini, or Claude. 3. Press <strong>F12</strong> anytime to stop.</p>
+      <button id="helpCopyPromptBtn" class="btn btn-primary full-w">Copy Prompt for Any AI Chat</button>
+      <div class="muted-xs">Passwords, banking sites &amp; top-left corner slam are always protected.</div>
+    </section>
+
+    <!-- Hero Power Card -->
+    <section id="heroCard" class="hero-card safe">
+      <div class="hero-top">
+        <div class="hero-state">
+          <span id="armDot" class="pulse-dot safe"></span>
+          <div>
+            <div id="armBadge" class="hero-title">Protected • Standby</div>
+            <div class="hero-sub">Press F12 anytime for instant stop</div>
+          </div>
+        </div>
+      </div>
+      <div class="hero-actions">
+        <button id="armToggleBtn" class="btn btn-primary">Start Control</button>
+        <button id="estopBtn" class="btn btn-stop-soft">Stop (F12)</button>
+      </div>
+      <div id="miniQuickStrip" class="mini-quick hidden">
+        <button id="miniScanBtn" class="btn btn-ghost btn-xs">Highlight [1,2]</button>
+        <button id="miniCaptureBtn" class="btn btn-ghost btn-xs">Capture</button>
+        <button id="miniExpandBtn" class="btn btn-soft-yellow btn-xs">Full View ↗</button>
+      </div>
+    </section>
+
+    <!-- Pending High-Risk Approval Banner -->
+    <section id="approvalCard" class="glass-card approval-card hidden">
+      <div class="approval-title">Action Awaiting Approval</div>
+      <pre id="approvalDetails" class="approval-details"></pre>
+      <div class="btn-row">
+        <button id="approveBtn" class="btn btn-emerald">Approve Once</button>
+        <button id="denyBtn" class="btn btn-danger-solid">Deny &amp; Stop</button>
+      </div>
+    </section>
+
+    <!-- Floating Segmented Tabs -->
+    <nav class="seg-tabs" aria-label="Navigation">
+      <button class="seg-btn active" data-tab="home">Home</button>
+      <button class="seg-btn" data-tab="ai">AI Connect</button>
+      <button class="seg-btn" data-tab="safety">Safety</button>
+    </nav>
+
+    <main class="pane-wrap">
+      <!-- TAB 1: HOME -->
+      <div id="tab-home" class="tab-pane active">
+        <!-- Connected compact strip -->
+        <section id="connectedBar" class="glass-card connected-strip hidden">
+          <div class="row-between">
+            <div class="connected-left">
+              <span class="dot-emerald"></span>
+              <div>
+                <div class="card-title-sm">Desktop Companion Ready</div>
+                <div class="muted-xs">Mouse, keyboard &amp; vision active</div>
+              </div>
+            </div>
+            <button id="toggleSetupBtn" class="btn btn-ghost btn-xs">Setup</button>
+          </div>
+        </section>
+
+        <!-- Smart Onboarding & Download Card -->
+        <section id="desktopSetupCard" class="glass-card setup-card">
+          <div class="row-between">
+            <h2 class="card-title">Desktop Companion</h2>
+            <span class="mini-pill">Windows</span>
+          </div>
+          <p class="card-desc">Enable full PC mouse, keyboard &amp; screen vision outside the browser.</p>
+
+          <button id="downloadAppBtn" class="btn btn-primary full-w">Download Desktop App</button>
+          <button id="openAppBtn" class="btn btn-ghost full-w">Open Installed App</button>
+
+          <div class="hairline"></div>
+          <div class="pair-row">
+            <input id="tokenInput" type="password" class="glass-input" placeholder="Paste pairing token..." />
+            <button id="saveTokenBtn" class="btn btn-soft-blue btn-sm">Pair</button>
+          </div>
+          <div id="downloadStatus" class="inline-note hidden"></div>
+        </section>
+
+        <!-- Screen Vision Card -->
+        <section class="glass-card">
+          <div class="row-between">
+            <div>
+              <h2 class="card-title">Screen Vision</h2>
+              <div class="muted-xs">0–1000 grid &amp; red click crosshair</div>
+            </div>
+            <button id="captureBtn" class="btn btn-ghost btn-sm">Capture</button>
+          </div>
+          <div id="previewWrap" class="preview-box hidden">
+            <img id="previewImg" alt="Desktop capture with crosshair" />
+            <div id="previewMeta" class="muted-xs preview-meta"></div>
+          </div>
+        </section>
+
+        <!-- Page Highlights Card -->
+        <section class="glass-card">
+          <div class="row-between">
+            <h2 class="card-title">Page Elements</h2>
+            <span id="scanCountBadge" class="mini-pill">0 items</span>
+          </div>
+          <div class="btn-row">
+            <button id="scanBtn" class="btn btn-soft-blue">Highlight [1,2]</button>
+            <button id="clearBadgesBtn" class="btn btn-ghost">Clear</button>
+          </div>
+          <button id="copyElementsBtn" class="ghost-link hidden">Copy Elements JSON for AI</button>
+        </section>
+      </div>
+
+      <!-- TAB 2: AI CONNECT -->
+      <div id="tab-ai" class="tab-pane">
+        <section class="glass-card">
+          <h2 class="card-title">ChatGPT, Gemini &amp; Claude</h2>
+          <p class="card-desc">Paste our prompt into any web AI chat so it can see and act safely with zero API keys.</p>
+          <button id="copyPromptBtn" class="btn btn-primary full-w">Copy AI System Prompt</button>
+          <div class="toggle-item">
+            <div class="toggle-copy">
+              <div class="card-title-sm">Auto-run chat commands</div>
+              <div class="muted-xs">Detect <code>&lt;ai_pc_action&gt;</code> in AI tabs</div>
+            </div>
+            <label class="toggle-switch">
+              <input id="webChatChk" type="checkbox" />
+              <span class="slider"></span>
+            </label>
+          </div>
+        </section>
+
+        <section class="glass-card">
+          <h2 class="card-title">Quick Console</h2>
+          <div class="chip-row">
+            <button class="chip" data-preset='{"action":"browser_action","sub_action":"scan_elements"}'>Scan Page</button>
+            <button class="chip" data-preset='{"action":"capture_screen"}'>Capture Screen</button>
+            <button class="chip" data-preset='{"action":"mouse_click","norm_x":500,"norm_y":500,"dry_run":true}'>Test Click</button>
+          </div>
+          <textarea id="cmdTextarea" class="glass-textarea" rows="3" placeholder='{"action":"browser_action","sub_action":"scan_elements"}'></textarea>
+          <button id="runCmdBtn" class="btn btn-soft-blue full-w">Run Action</button>
+          <pre id="cmdResult" class="result-pre hidden"></pre>
+        </section>
+      </div>
+
+      <!-- TAB 3: SAFETY -->
+      <div id="tab-safety" class="tab-pane">
+        <section class="glass-card">
+          <div class="row-between">
+            <h2 class="card-title">Protection Mode</h2>
+            <select id="safetyModeSel" class="glass-select">
+              <option value="confirm_risky">Smart Confirm</option>
+              <option value="confirm_all">Ask Every Time</option>
+              <option value="observe_only">View Only</option>
+              <option value="autonomous_safe">Autonomous</option>
+            </select>
+          </div>
+          <div class="shield-grid">
+            <div class="shield-tile">F12 Kill-Switch</div>
+            <div class="shield-tile">Corner (0,0) Slam</div>
+            <div class="shield-tile">Password Lock</div>
+            <div class="shield-tile">Domain Shield</div>
+          </div>
+        </section>
+
+        <section class="glass-card">
+          <div class="row-between">
+            <h2 class="card-title">VidaPilot Plan</h2>
+            <span id="extPlanBadge" class="mini-pill">Free • 1 AI</span>
+          </div>
+          <p id="extPlanDesc" class="card-desc">Full OS control is free forever. Pro ($10) unlocks up to 5 parallel AI workers &amp; multi-tab cursors.</p>
+          <div id="extLicenseFreeRow" class="pair-row">
+            <input id="extLicenseInput" type="text" class="glass-input" placeholder="Paste Gumroad license key" autocomplete="off" />
+            <button id="extActivateProBtn" class="btn btn-primary btn-sm">Activate</button>
+          </div>
+          <div id="extBuyRow" class="btn-row">
+            <button id="extGetProBtn" class="btn btn-soft-yellow btn-sm">Pro ($10)</button>
+            <button id="extGetTeamBtn" class="btn btn-ghost btn-sm">Studio ($29)</button>
+          </div>
+          <div id="extLicenseProRow" class="row-between hidden">
+            <span id="extLicenseKeyLabel" class="muted-xs"></span>
+            <button id="extDeactivateProBtn" class="btn btn-stop-soft btn-xs">Deactivate</button>
+          </div>
+        </section>
+
+        <details id="advancedDrawer" class="glass-card advanced-drawer">
+          <summary class="drawer-summary">Advanced, Creator Links &amp; Blocklist</summary>
+          <div class="drawer-body">
+            <label class="field-lbl" for="supportUrlInput">Support / PayPal Link (https://)</label>
+            <input id="supportUrlInput" type="text" class="glass-input" placeholder="https://www.paypal.com/donate/..." />
+            <label class="field-lbl" for="workEmailInput">Custom Tool Work Email</label>
+            <input id="workEmailInput" type="text" class="glass-input" placeholder="francisdeliso28@gmail.com" />
+            <label class="field-lbl" for="downloadUrlInput">Hosted Desktop Installer URL (optional https://)</label>
+            <input id="downloadUrlInput" type="text" class="glass-input" placeholder="Leave blank for bundled .zip" />
+            <label class="field-lbl" for="blockedDomainsInput">Blocked Domains (one per line)</label>
+            <textarea id="blockedDomainsInput" class="glass-textarea" rows="3"></textarea>
+            <button id="savePolicyBtn" class="btn btn-primary full-w">Save Settings</button>
+          </div>
+        </details>
+
+        <section class="glass-card">
+          <div class="row-between">
+            <h2 class="card-title">Activity Log</h2>
+            <span id="logCountBadge" class="mini-pill">0 events</span>
+          </div>
+          <div id="auditLog" class="audit-feed"></div>
+        </section>
+      </div>
+    </main>
+
+    <!-- Custom Tool Request Drawer (hidden until toggled) -->
+    <section id="customToolCard" class="glass-card custom-tool-card hidden">
+      <div class="row-between">
+        <h2 class="card-title">Need a Custom Automation Tool?</h2>
+        <button id="closeCustomCardBtn" class="icon-close-btn" aria-label="Close">&times;</button>
+      </div>
+      <p class="card-desc">Get a tailored browser extension, scraper, or Windows AI workflow built for your business.</p>
+      <div id="displayWorkEmail" class="email-badge">francisdeliso28@gmail.com</div>
+      <button id="copyBriefBtn" class="btn btn-primary full-w">Copy Email &amp; Project Brief</button>
+      <button id="openMailtoBtn" class="btn btn-ghost full-w btn-sm">Open Email Draft</button>
+    </section>
+
+    <div id="creatorNote" class="inline-note hidden"></div>
+
+    <!-- Whisper-Clean Creator Footer -->
+    <footer class="creator-footer">
+      <button id="supportBtn" class="creator-pill support-pill">&#9829; Support Project</button>
+      <button id="customToolBtn" class="creator-pill custom-pill">&#10022; Request Custom Tool</button>
+    </footer>
+  </div>
+  <script src="sidepanel.js"></script>
+</body>
+</html>
