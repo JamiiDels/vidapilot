@@ -55,6 +55,8 @@ def main() -> int:
         "desktop_app.licensing",
         "--hidden-import",
         "desktop_app.paths",
+        "--hidden-import",
+        "desktop_app.ui_scanner",
         str(entry),
     ]
     print("Running:", " ".join(cmd))
