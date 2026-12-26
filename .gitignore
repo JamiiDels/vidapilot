@@ -1,0 +1,29 @@
+# Local runtime secrets, tokens & audit logs (NEVER commit!)
+desktop_app/config.json
+desktop_app/license.json
+desktop_app/audit_log.jsonl
+*.jsonl
+
+# Build & packaging outputs
+build/
+dist/
+*.spec
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Temporary verification & debug screenshots
+desktop_app/*_live.png
+desktop_app/vidapilot_exe_*.png
+desktop_app/whop_*.jpg
+desktop_app/gumroad_*.jpg
+desktop_app/live_step.jpg
+desktop_app/final_installed_proof.jpg
+desktop_app/modern_ui_live_proof.jpg
+desktop_app/sample_crosshair_preview.jpg
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
