@@ -13,6 +13,7 @@ CREATOR_SUPPORT_URL = "https://francisdeliso8.gumroad.com/l/support-vidapilot"
 # Example entry: {"name": "Alex", "tier": "Legend"}
 # Tiers: Legend ($5,000), Diamond ($1,000), Gold ($500), Backer ($100), Supporter ($50)
 SUPPORTERS_URL = "https://jamiidels.github.io/vidapilot/supporters.json"
+WEBSITE_SUPPORTERS_URL = "https://jamiidels.github.io/vidapilot/#supporters"
 LOCAL_SUPPORTERS: list[dict] = []
 
 # VidaPilot Pro ($10 one-time) & Team / Studio ($29 one-time) — zero-server license verification

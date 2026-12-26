@@ -15,6 +15,7 @@ import json
 import shutil
 import sys
 import threading
+import time
 import tkinter as tk
 import urllib.request
 import webbrowser
@@ -32,6 +33,7 @@ from .creator_config import (
     PRO_CHECKOUT_URL,
     SUPPORTERS_URL,
     TEAM_CHECKOUT_URL,
+    WEBSITE_SUPPORTERS_URL,
     build_mailto_url,
     is_placeholder_email,
     is_placeholder_support_url,
@@ -1923,7 +1925,7 @@ class SafetyHUDApp:
         theme = TIER_THEMES.get(self._active_theme_key, TIER_THEMES["free"])
         win = tk.Toplevel(self.root)
         win.title("VidaPilot Supporters")
-        self._set_locked_size(win, 424, 368)
+        self._set_locked_size(win, 424, 384)
         win.configure(bg=BG_OBSIDIAN)
         win.attributes("-topmost", True)
         _, ico_path = self._icon_paths_for_theme(self._active_theme_key)
@@ -1936,8 +1938,17 @@ class SafetyHUDApp:
 
         card = _RoundedCard(win, fill_hex=BG_CARD, border_hex=theme["card_border"], outer_bg=BG_OBSIDIAN, radius=12, pad_x=18, pad_y=16)
         card.pack(fill="both", expand=True, padx=16, pady=16)
-        tk.Label(card.body, text="VidaPilot Supporters", bg=BG_CARD, fg=TEXT_MAIN, font=FONT_TITLE).pack(anchor="w", pady=(0, 3))
-        tk.Label(card.body, text="Wall of Fame — keeping Full OS AI control 100% Free Forever.", bg=BG_CARD, fg=TEXT_MUTED, font=FONT_SUB).pack(anchor="w", pady=(0, 12))
+
+        hdr_row = tk.Frame(card.body, bg=BG_CARD)
+        hdr_row.pack(fill="x", pady=(0, 3))
+        tk.Label(hdr_row, text="VidaPilot Supporters", bg=BG_CARD, fg=TEXT_MAIN, font=FONT_TITLE).pack(side="left")
+        web_link = tk.Label(hdr_row, text="Website Wall ↗", bg=BG_CARD, fg="#facc15", font=FONT_SUB, cursor="hand2")
+        web_link.pack(side="right")
+        web_link.bind("<Button-1>", lambda _e: webbrowser.open(WEBSITE_SUPPORTERS_URL))
+
+        tk.Label(card.body, text="Wall of Fame — keeping Full OS AI control 100% Free Forever.", bg=BG_CARD, fg=TEXT_MUTED, font=FONT_SUB).pack(anchor="w", pady=(0, 2))
+        sync_lbl = tk.Label(card.body, text="Syncing with jamiidels.github.io/vidapilot...", bg=BG_CARD, fg=TEXT_DIM, font=FONT_SUB)
+        sync_lbl.pack(anchor="w", pady=(0, 10))
 
         content = tk.Frame(card.body, bg=BG_CARD)
         content.pack(fill="both", expand=True)
@@ -2004,14 +2015,35 @@ class SafetyHUDApp:
         if live_url.startswith("https://"):
             def _fetch() -> None:
                 try:
-                    req = urllib.request.Request(live_url, headers={"Accept": "application/json"})
+                    sep = "&" if "?" in live_url else "?"
+                    fetch_url = f"{live_url}{sep}t={int(time.time())}"
+                    req = urllib.request.Request(
+                        fetch_url,
+                        headers={
+                            "Accept": "application/json",
+                            "Cache-Control": "no-cache",
+                            "User-Agent": "VidaPilot-Desktop/1.4",
+                        },
+                    )
                     with urllib.request.urlopen(req, timeout=5) as resp:
                         data = json.loads(resp.read().decode("utf-8"))
                     if isinstance(data, list):
-                        win.after(0, lambda: _render_supporters(data))
+                        def _apply_live() -> None:
+                            if not win.winfo_exists():
+                                return
+                            sync_lbl.config(text="● Live synced with website", fg="#4ade80")
+                            _render_supporters(data)
+                        win.after(0, _apply_live)
+                        return
                 except Exception:
                     pass
+                def _apply_offline() -> None:
+                    if win.winfo_exists():
+                        sync_lbl.config(text="Offline — showing cached list", fg=TEXT_DIM)
+                win.after(0, _apply_offline)
             threading.Thread(target=_fetch, name="FetchSupporters", daemon=True).start()
+        else:
+            sync_lbl.config(text="Showing local supporters list", fg=TEXT_DIM)
 
     def _open_custom_tool_dialog(self) -> None:
         _, work_email = load_creator_links(self.safety.config)
