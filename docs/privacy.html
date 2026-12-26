@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Privacy Policy — VidaPilot</title>
+  <link rel="icon" type="image/png" href="logo.png" />
+  <style>
+    body {
+      margin: 0; font-family: "Segoe UI Variable Text", "Inter", system-ui, sans-serif;
+      background: #0f0f12; color: #e4e4e7; line-height: 1.65;
+    }
+    .wrap { max-width: 740px; margin: 0 auto; padding: 48px 22px 72px; }
+    a { color: #facc15; }
+    h1 { color: #fff; margin: 0 0 8px; }
+    h2 { color: #fff; margin-top: 28px; font-size: 18px; }
+    p, li { color: #a1a1aa; font-size: 14.5px; }
+    .meta { font-size: 13px; color: #71717a; margin-bottom: 28px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <p><a href="./">&larr; Back to VidaPilot</a></p>
+    <h1>Privacy Policy</h1>
+    <p class="meta">Last updated: December 26, 2026 &bull; Applies to the VidaPilot Browser Extension &amp; Desktop Companion App</p>
+
+    <h2>1. Local-First Operation</h2>
+    <p>VidaPilot runs entirely on your local computer. Communication between the browser extension and the optional Desktop Companion occurs strictly over loopback (<code>127.0.0.1</code>) protected by a locally generated pairing token and strict extension-origin checks. We do not operate tracking servers, analytics pipelines, or cloud storage for your screen or browsing activity.</p>
+
+    <h2>2. Data We Do Not Collect</h2>
+    <ul>
+      <li>We do not collect, transmit, or sell your browsing history, page contents, keystrokes, screenshots, or personal files.</li>
+      <li>VidaPilot explicitly blocks password input fields (<code>input[type="password"]</code>) and protected browser/banking domains by default.</li>
+      <li>Audit logs (<code>audit_log.jsonl</code>) and settings (<code>config.json</code>) remain strictly on your device.</li>
+    </ul>
+
+    <h2>3. External Requests You Trigger</h2>
+    <ul>
+      <li><strong>Pro / Studio License Activation:</strong> Only when you enter a license key and click <em>Activate</em> does VidaPilot contact Gumroad's public license verification endpoint (<code>api.gumroad.com</code>) solely to validate that key.</li>
+      <li><strong>Opt-In Supporters Wall of Fame:</strong> Support checkout offers an optional checkbox and display handle field so supporters can choose whether to appear on the Wall of Fame or remain Anonymous. We never publish billing names or emails.</li>
+      <li><strong>Support, Plans &amp; Custom Tool Links:</strong> Clicking <em>Supporters</em>, <em>Plans</em>, or <em>Request Custom Tool</em> opens the corresponding external webpage or your email client at your explicit request.</li>
+      <li><strong>Your Chosen AI Provider:</strong> When you connect ChatGPT, Gemini, Claude, or another MCP client to VidaPilot, screenshots or DOM summaries you authorize are shared only with the AI provider you chose under their own privacy policy.</li>
+    </ul>
+
+    <h2>4. User Control &amp; Removal</h2>
+    <p>VidaPilot starts disarmed by default and includes immediate emergency stops (<strong>F12</strong>, <strong>Ctrl+Alt+S</strong>, or moving the cursor to the top-left corner). You can disconnect any client or uninstall the extension and Desktop Companion at any time to remove all local data.</p>
+
+    <h2>5. Contact</h2>
+    <p>Questions or privacy requests: <a href="mailto:francisdeliso28@gmail.com">francisdeliso28@gmail.com</a></p>
+  </div>
+</body>
+</html>

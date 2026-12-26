@@ -1,0 +1,1165 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>VidaPilot — Safe AI PC &amp; Browser Control</title>
+  <meta name="description" content="Connect ChatGPT, Gemini, Claude, Cursor, Antigravity, or Gemini CLI to safe browser DOM control, crosshair vision, and Windows PC automation. Full OS control free forever." />
+  <link rel="icon" type="image/png" href="logo.png" />
+  <style>
+    :root {
+      --bg: #09090c;
+      --bg-elev: #111116;
+      --surface: rgba(20, 20, 26, 0.78);
+      --surface-solid: #14141a;
+      --border: rgba(255, 255, 255, 0.09);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text: #f4f4f5;
+      --muted: #a1a1aa;
+      --dim: #71717a;
+      --yellow: #facc15;
+      --yellow-soft: #fde047;
+      --gold: #eab308;
+      --cyan: #38bdf8;
+      --cyan-soft: #bae6fd;
+      --green: #22c55e;
+      --radius: 18px;
+      --radius-sm: 12px;
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI Variable Text", "Inter", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Ambient top lighting */
+    .ambient-bg {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background:
+        radial-gradient(60% 42% at 50% -6%, rgba(250, 204, 21, 0.09), transparent 70%),
+        radial-gradient(40% 30% at 82% 18%, rgba(56, 189, 248, 0.06), transparent 75%);
+    }
+
+    .wrap {
+      position: relative;
+      z-index: 1;
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Sticky Frosted Navigation */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(9, 9, 12, 0.72);
+      backdrop-filter: blur(18px) saturate(140%);
+      -webkit-backdrop-filter: blur(18px) saturate(140%);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    }
+    .nav-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      color: #fff;
+      font-weight: 700;
+      font-size: 16px;
+      letter-spacing: -0.02em;
+      text-decoration: none;
+    }
+    .brand img {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      display: block;
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      font-size: 13.5px;
+    }
+    .nav-links a {
+      color: var(--muted);
+      text-decoration: none;
+      transition: color 0.18s ease;
+    }
+    .nav-links a:hover { color: #fff; }
+    .nav-cta {
+      display: inline-flex;
+      align-items: center;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
+      background: #f4f4f5;
+      color: #09090c;
+      transition: transform 0.16s var(--ease), background 0.16s ease;
+    }
+    .nav-cta:hover { background: #fff; transform: translateY(-1px); }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 13px 24px;
+      border-radius: 12px;
+      font-size: 14.5px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: transform 0.18s var(--ease), filter 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary {
+      background: linear-gradient(180deg, #fef08a 0%, #eab308 100%);
+      color: #140e04;
+      border-color: rgba(253, 224, 71, 0.65);
+      box-shadow: 0 10px 30px -10px rgba(234, 179, 8, 0.45);
+    }
+    .btn-primary:hover { filter: brightness(1.05); transform: translateY(-1px); }
+    .btn-studio {
+      background: linear-gradient(180deg, #bae6fd 0%, #0284c7 100%);
+      color: #082f49;
+      border-color: rgba(125, 211, 252, 0.65);
+      box-shadow: 0 10px 30px -10px rgba(56, 189, 248, 0.42);
+    }
+    .btn-studio:hover { filter: brightness(1.06); transform: translateY(-1px); }
+    .btn-ghost {
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+      border-color: var(--border-strong);
+    }
+    .btn-ghost:hover { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.28); transform: translateY(-1px); }
+    .btn-full { width: 100%; }
+
+    /* Hero */
+    .hero {
+      padding: 86px 0 42px;
+      text-align: center;
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #fef08a;
+      background: rgba(250, 204, 21, 0.09);
+      border: 1px solid rgba(250, 204, 21, 0.28);
+      margin-bottom: 24px;
+    }
+    .eyebrow .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 10px var(--green);
+    }
+    h1 {
+      margin: 0 auto 20px;
+      max-width: 820px;
+      font-size: clamp(38px, 6.2vw, 68px);
+      line-height: 1.03;
+      letter-spacing: -0.04em;
+      font-weight: 700;
+      background: linear-gradient(180deg, #ffffff 30%, #a1a1aa 120%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .hero-sub {
+      max-width: 620px;
+      margin: 0 auto 34px;
+      font-size: clamp(16px, 2vw, 18.5px);
+      color: var(--muted);
+      line-height: 1.55;
+    }
+    .hero-ctas {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 12px;
+      margin-bottom: 22px;
+    }
+    .trust-strip {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 18px;
+      font-size: 12.5px;
+      color: var(--dim);
+      margin-bottom: 52px;
+    }
+    .trust-strip span { display: inline-flex; align-items: center; gap: 6px; }
+    .trust-strip span::before {
+      content: "";
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: #52525b;
+    }
+    .trust-strip span:first-child::before { display: none; }
+
+    /* Scroll-Linked 3D Hero Stage */
+    .hero-stage {
+      position: relative;
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 20px 0 36px;
+      perspective: 1400px;
+    }
+    .hero-glow {
+      position: absolute;
+      inset: 10% 14%;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(250, 204, 21, 0.16) 0%, rgba(56, 189, 248, 0.10) 48%, transparent 72%);
+      filter: blur(48px);
+      pointer-events: none;
+      z-index: 0;
+    }
+    .hero-trio {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 520px;
+      transform-style: preserve-3d;
+      will-change: transform;
+    }
+    .stage-shot {
+      border-radius: 16px;
+      box-shadow: 0 36px 80px -24px rgba(0, 0, 0, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      transition: box-shadow 0.4s var(--ease);
+      will-change: transform, opacity;
+      background: #111114;
+    }
+    .stage-shot.center {
+      position: relative;
+      z-index: 3;
+      width: min(320px, 68vw);
+      border-color: rgba(234, 179, 8, 0.45);
+    }
+    .stage-shot.left {
+      position: absolute;
+      left: 50%;
+      z-index: 2;
+      width: min(275px, 56vw);
+      opacity: 0.86;
+      border-color: rgba(255, 255, 255, 0.14);
+    }
+    .stage-shot.right {
+      position: absolute;
+      right: 50%;
+      z-index: 2;
+      width: min(275px, 56vw);
+      opacity: 0.86;
+      border-color: rgba(56, 189, 248, 0.4);
+    }
+
+    /* Section Headings */
+    section { padding: 92px 0; }
+    .sec-head {
+      text-align: center;
+      max-width: 640px;
+      margin: 0 auto 54px;
+    }
+    .sec-kicker {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--yellow);
+      margin-bottom: 12px;
+    }
+    h2 {
+      margin: 0 0 14px;
+      font-size: clamp(28px, 4.2vw, 44px);
+      letter-spacing: -0.03em;
+      line-height: 1.1;
+      font-weight: 700;
+      color: #fff;
+    }
+    .sec-desc {
+      margin: 0;
+      font-size: 16px;
+      color: var(--muted);
+    }
+
+    /* Sticky Scroll Showcase */
+    .showcase-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 56px;
+      align-items: start;
+    }
+    .chapters {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+      padding-bottom: 6vh;
+    }
+    .chapter {
+      min-height: 44vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 32px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      background: rgba(20, 20, 26, 0.35);
+      opacity: 0.46;
+      transform: translateY(10px);
+      transition: opacity 0.45s var(--ease), transform 0.45s var(--ease), border-color 0.45s var(--ease), background 0.45s var(--ease);
+      cursor: pointer;
+    }
+    .chapter.active {
+      opacity: 1;
+      transform: translateY(0);
+      background: rgba(22, 22, 29, 0.85);
+      border-color: var(--border-strong);
+    }
+    .chapter[data-theme="pro"].active { border-color: rgba(234, 179, 8, 0.5); }
+    .chapter[data-theme="studio"].active { border-color: rgba(56, 189, 248, 0.5); }
+    .chap-num {
+      font-family: Consolas, ui-monospace, monospace;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--dim);
+      margin-bottom: 10px;
+      letter-spacing: 0.04em;
+    }
+    .chapter[data-theme="pro"].active .chap-num { color: var(--yellow-soft); }
+    .chapter[data-theme="studio"].active .chap-num { color: var(--cyan-soft); }
+    .chapter h3 {
+      margin: 0 0 10px;
+      font-size: 24px;
+      letter-spacing: -0.02em;
+      color: #fff;
+    }
+    .chapter p {
+      margin: 0 0 16px;
+      font-size: 15px;
+      color: var(--muted);
+    }
+    .chap-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .tag {
+      font-size: 12px;
+      font-weight: 500;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border);
+      color: #e4e4e7;
+    }
+
+    .sticky-stage-wrap {
+      position: sticky;
+      top: 96px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+    }
+    .sticky-pedestal {
+      position: relative;
+      width: 100%;
+      max-width: 440px;
+      height: 575px;
+      border-radius: 26px;
+      border: 1px solid var(--border);
+      background: #0f0f14;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      padding: 20px;
+      transition: border-color 0.5s var(--ease), box-shadow 0.5s var(--ease);
+    }
+    .pedestal-aura {
+      position: absolute;
+      inset: 12%;
+      border-radius: 50%;
+      filter: blur(56px);
+      opacity: 0.55;
+      pointer-events: none;
+      background: radial-gradient(circle, rgba(161, 161, 170, 0.25), transparent 70%);
+      transition: background 0.6s var(--ease);
+    }
+    .sticky-pedestal[data-theme="rules"] { border-color: rgba(250, 204, 21, 0.28); }
+    .sticky-pedestal[data-theme="rules"] .pedestal-aura { background: radial-gradient(circle, rgba(250, 204, 21, 0.22), transparent 70%); }
+    .sticky-pedestal[data-theme="pro"] {
+      border-color: rgba(234, 179, 8, 0.55);
+      box-shadow: 0 30px 90px -28px rgba(234, 179, 8, 0.35);
+    }
+    .sticky-pedestal[data-theme="pro"] .pedestal-aura { background: radial-gradient(circle, rgba(234, 179, 8, 0.34), transparent 70%); }
+    .sticky-pedestal[data-theme="studio"] {
+      border-color: rgba(56, 189, 248, 0.55);
+      box-shadow: 0 30px 90px -28px rgba(56, 189, 248, 0.35);
+    }
+    .sticky-pedestal[data-theme="studio"] .pedestal-aura { background: radial-gradient(circle, rgba(56, 189, 248, 0.34), transparent 70%); }
+
+    .pedestal-img {
+      position: absolute;
+      max-width: calc(100% - 40px);
+      max-height: calc(100% - 40px);
+      width: auto;
+      height: auto;
+      border-radius: 14px;
+      box-shadow: 0 24px 60px -16px rgba(0, 0, 0, 0.8);
+      opacity: 0;
+      transform: scale(0.94) translateY(16px);
+      transition: opacity 0.55s var(--ease), transform 0.65s var(--ease);
+      pointer-events: none;
+    }
+    .pedestal-img.active {
+      opacity: 1;
+      transform: scale(1) translateY(0);
+    }
+    .stage-caption {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .stage-caption img {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+    }
+
+    /* Logos Trio */
+    .logo-trio {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+    }
+    .logo-card {
+      padding: 34px 24px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      background: var(--surface-solid);
+      text-align: center;
+      transition: transform 0.3s var(--ease), border-color 0.3s ease;
+    }
+    .logo-card:hover { transform: translateY(-4px); }
+    .logo-card.pro:hover { border-color: rgba(234, 179, 8, 0.48); }
+    .logo-card.studio:hover { border-color: rgba(56, 189, 248, 0.48); }
+    .logo-card img {
+      width: 96px;
+      height: 96px;
+      border-radius: 22px;
+      margin-bottom: 18px;
+      box-shadow: 0 20px 44px -18px rgba(0, 0, 0, 0.85);
+    }
+    .logo-card h3 { margin: 0 0 6px; font-size: 18px; color: #fff; }
+    .logo-card p { margin: 0; font-size: 13.5px; color: var(--muted); }
+
+    /* Two-Step Install */
+    .steps-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 20px;
+    }
+    .step-card {
+      padding: 32px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      background: var(--surface-solid);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .step-badge {
+      display: inline-flex;
+      width: fit-content;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--yellow);
+      background: rgba(250, 204, 21, 0.1);
+      border: 1px solid rgba(250, 204, 21, 0.28);
+    }
+    .step-card h3 { margin: 0; font-size: 22px; color: #fff; letter-spacing: -0.02em; }
+    .step-card p { margin: 0; font-size: 14.5px; color: var(--muted); flex: 1; }
+    .step-note { font-size: 12.5px; color: var(--dim); }
+
+    /* Safety Grid */
+    .safety-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+    }
+    .safe-card {
+      padding: 24px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      background: var(--surface-solid);
+    }
+    .safe-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border);
+      display: grid;
+      place-items: center;
+      font-size: 17px;
+      margin-bottom: 16px;
+      color: var(--yellow);
+    }
+    .safe-card h3 { margin: 0 0 8px; font-size: 16px; color: #fff; }
+    .safe-card p { margin: 0; font-size: 13.5px; color: var(--muted); }
+
+    /* Pricing */
+    .price-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+      align-items: stretch;
+    }
+    .price-card {
+      padding: 30px 26px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      background: var(--surface-solid);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .price-card.pro {
+      border-color: rgba(234, 179, 8, 0.52);
+      background: linear-gradient(180deg, rgba(234, 179, 8, 0.07) 0%, #14141a 40%);
+    }
+    .price-card.studio {
+      border-color: rgba(56, 189, 248, 0.45);
+      background: linear-gradient(180deg, rgba(56, 189, 248, 0.07) 0%, #14141a 40%);
+    }
+    .price-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .price-top img { width: 30px; height: 30px; border-radius: 7px; }
+    .price-card h3 { margin: 0; font-size: 19px; color: #fff; }
+    .price {
+      font-size: 40px;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      color: #fff;
+      line-height: 1;
+    }
+    .price small {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--muted);
+    }
+    .feat-list {
+      margin: 6px 0 10px;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      font-size: 13.5px;
+      color: var(--muted);
+      flex: 1;
+    }
+    .feat-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .feat-list li::before {
+      content: "✓";
+      color: var(--green);
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    /* Supporters Wall */
+    .supporters-box {
+      max-width: 680px;
+      margin: 0 auto;
+      padding: 40px 32px;
+      border-radius: 22px;
+      border: 1px solid var(--border);
+      background: var(--surface-solid);
+      text-align: center;
+    }
+    .sad-face {
+      width: 64px;
+      height: 64px;
+      margin: 0 auto 14px;
+      border-radius: 50%;
+      background: #1a1a23;
+      border: 1px solid #3f3f4e;
+      display: grid;
+      place-items: center;
+      font-size: 26px;
+      color: var(--yellow);
+    }
+    .supporter-list {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+      margin: 18px 0 24px;
+    }
+    .supporter-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: #191922;
+      border: 1px solid var(--border-strong);
+      font-size: 14px;
+      color: #fff;
+    }
+    .supporter-tier {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(250, 204, 21, 0.14);
+      color: var(--yellow-soft);
+    }
+    .privacy-note {
+      margin: 14px 0 0;
+      font-size: 12.5px;
+      color: var(--dim);
+    }
+
+    /* Custom Tools Banner */
+    .custom-banner {
+      padding: 44px 36px;
+      border-radius: 22px;
+      border: 1px solid var(--border);
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.04) 0%, rgba(255, 255, 255, 0.015) 100%);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+    }
+    .custom-banner h3 { margin: 0 0 6px; font-size: 24px; color: #fff; letter-spacing: -0.02em; }
+    .custom-banner p { margin: 0; font-size: 15px; color: var(--muted); max-width: 560px; }
+
+    /* Footer */
+    footer {
+      margin-top: 64px;
+      padding: 28px 0 44px;
+      border-top: 1px solid var(--border);
+    }
+    .foot-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      font-size: 13px;
+      color: var(--dim);
+    }
+    .foot-links { display: flex; flex-wrap: wrap; gap: 18px; }
+    .foot-links a { color: var(--muted); text-decoration: none; }
+    .foot-links a:hover { color: #fff; }
+
+    /* Scroll Reveal */
+    .reveal {
+      opacity: 0;
+      transform: translateY(22px);
+      transition: opacity 0.7s var(--ease), transform 0.7s var(--ease);
+    }
+    .reveal.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Responsive */
+    @media (max-width: 900px) {
+      .showcase-grid { grid-template-columns: 1fr; }
+      .sticky-stage-wrap { position: static; order: -1; }
+      .sticky-pedestal { height: 480px; }
+      .chapter { min-height: auto; opacity: 1; transform: none; }
+      .logo-trio, .price-grid { grid-template-columns: 1fr; }
+      .steps-grid { grid-template-columns: 1fr; }
+      .safety-grid { grid-template-columns: repeat(2, 1fr); }
+      .nav-links { display: none; }
+      .hero-trio { min-height: 410px; }
+    }
+    @media (max-width: 560px) {
+      .safety-grid { grid-template-columns: 1fr; }
+      .stage-shot.left, .stage-shot.right { display: none; }
+      .custom-banner { padding: 30px 22px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      .reveal, .chapter, .pedestal-img { transition: none !important; opacity: 1 !important; transform: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="ambient-bg" aria-hidden="true"></div>
+
+  <header>
+    <div class="nav-inner">
+      <a class="brand" href="#top">
+        <img src="assets/logo_free.png" alt="VidaPilot" />
+        <span>VidaPilot</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#showcase">Showcase</a>
+        <a href="#download">How It Works</a>
+        <a href="#safety">Safety</a>
+        <a href="#pricing">Pricing</a>
+        <a href="#supporters">Supporters</a>
+        <a href="privacy.html">Privacy</a>
+      </nav>
+      <a class="nav-cta" href="#download">Download</a>
+    </div>
+  </header>
+
+  <main id="top" class="wrap">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="eyebrow"><span class="dot"></span>Full OS Mouse &amp; Keyboard Control — Free Forever</div>
+      <h1>Give Any AI Safe Hands &amp; Eyes on Your PC.</h1>
+      <p class="hero-sub">
+        Connect ChatGPT, Gemini, Claude, Cursor, Antigravity, or Gemini CLI directly to your browser and Windows desktop—with hardware kill-switches, zero telemetry, and a red Last-Click Crosshair.
+      </p>
+      <div class="hero-ctas">
+        <a class="btn btn-primary" href="#download">Get Extension &amp; Desktop App</a>
+        <a class="btn btn-ghost" href="#showcase">Explore the Editions</a>
+      </div>
+      <div class="trust-strip">
+        <span>100% Local 127.0.0.1</span>
+        <span>F12 Hardware Kill-Switch</span>
+        <span>Password &amp; Banking Lock</span>
+        <span>Zero Cloud Tracking</span>
+      </div>
+
+      <div class="hero-stage" id="heroStage">
+        <div class="hero-glow" aria-hidden="true"></div>
+        <div class="hero-trio" id="heroTrio">
+          <img class="stage-shot left" id="shotLeft" src="assets/screen_free.png" alt="VidaPilot Free Edition" />
+          <img class="stage-shot center" id="shotCenter" src="assets/screen_pro.png" alt="VidaPilot PRO Obsidian Gold" />
+          <img class="stage-shot right" id="shotRight" src="assets/screen_studio.png" alt="VidaPilot STUDIO Titanium" />
+        </div>
+      </div>
+    </section>
+
+    <!-- Scroll-Driven Showcase -->
+    <section id="showcase">
+      <div class="sec-head reveal">
+        <div class="sec-kicker">Scroll to Transform</div>
+        <h2>One calm tool. Three signature editions.</h2>
+        <p class="sec-desc">Every edition shares the exact same local-first safety engine. Scroll through to watch VidaPilot adapt to your workflow.</p>
+      </div>
+
+      <div class="showcase-grid">
+        <div class="chapters">
+          <article class="chapter active" data-index="0" data-theme="free" data-logo="assets/logo_free.png" data-caption="VidaPilot Free • Full OS Control Included">
+            <div class="chap-num">01 / FREE FOREVER</div>
+            <h3>Full desktop control without paywalls.</h3>
+            <p>Start disarmed every launch. Arm in one click to give any AI safe mouse, keyboard, and 0–1000 screen vision with live Connected Clients and instant Disconnect.</p>
+            <div class="chap-tags">
+              <span class="tag">OS Mouse &amp; Keyboard</span>
+              <span class="tag">Red Crosshair</span>
+              <span class="tag">1 AI Worker</span>
+            </div>
+          </article>
+
+          <article class="chapter" data-index="1" data-theme="rules" data-logo="assets/logo_free.png" data-caption="Rules Tab • Eco Vision &amp; Custom AI Guidelines">
+            <div class="chap-num">02 / SMART RULES &amp; ECO VISION</div>
+            <h3>Faster runs. Up to 60% cheaper tokens.</h3>
+            <p>Built-in Eco screenshot compression, multi-step batch_actions, editable AI Guidelines, Protected Apps keywords, and Pro Turbo 80ms batch cadence.</p>
+            <div class="chap-tags">
+              <span class="tag">Eco / Balanced / Crisp</span>
+              <span class="tag">batch_actions</span>
+              <span class="tag">Protected Apps</span>
+            </div>
+          </article>
+
+          <article class="chapter" data-index="2" data-theme="pro" data-logo="assets/logo_pro.png" data-caption="VidaPilot PRO • Obsidian Gold + 5 Parallel AIs">
+            <div class="chap-num">03 / VIDAPILOT PRO ($10 ONCE)</div>
+            <h3>Brushed Gold theme. Five parallel AIs.</h3>
+            <p>Unlock up to 5 simultaneous AI workers with colored multi-tab virtual cursors, the live Multi-AI Workspace card, Clear Cursors, Disconnect All, and Turbo 80ms speed.</p>
+            <div class="chap-tags">
+              <span class="tag">5 Parallel Workers</span>
+              <span class="tag">Obsidian Gold UI</span>
+              <span class="tag">Turbo 80ms</span>
+            </div>
+          </article>
+
+          <article class="chapter" data-index="3" data-theme="studio" data-logo="assets/logo_studio.png" data-caption="VidaPilot STUDIO • Titanium Commercial 5-PC">
+            <div class="chap-num">04 / VIDAPILOT STUDIO ($29 ONCE)</div>
+            <h3>Titanium workspace for teams &amp; studios.</h3>
+            <p>Everything in PRO plus commercial rights on up to 5 Windows PCs, one-click Audit Log export (.jsonl), and priority support from the creator.</p>
+            <div class="chap-tags">
+              <span class="tag">Commercial 5-PC</span>
+              <span class="tag">Export Audit Log</span>
+              <span class="tag">Titanium UI</span>
+            </div>
+          </article>
+        </div>
+
+        <div class="sticky-stage-wrap">
+          <div class="sticky-pedestal" id="stickyPedestal" data-theme="free">
+            <div class="pedestal-aura" aria-hidden="true"></div>
+            <img class="pedestal-img active" data-index="0" src="assets/screen_free.png" alt="VidaPilot Free Control tab" />
+            <img class="pedestal-img" data-index="1" src="assets/screen_rules.png" alt="VidaPilot Rules tab" />
+            <img class="pedestal-img" data-index="2" src="assets/screen_pro.png" alt="VidaPilot PRO Obsidian Gold" />
+            <img class="pedestal-img" data-index="3" src="assets/screen_studio.png" alt="VidaPilot STUDIO Titanium" />
+          </div>
+          <div class="stage-caption">
+            <img id="stageLogo" src="assets/logo_free.png" alt="" />
+            <span id="stageCaptionText">VidaPilot Free • Full OS Control Included</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Signature Theme Logos -->
+    <section>
+      <div class="sec-head reveal">
+        <div class="sec-kicker">Adaptive Identity</div>
+        <h2>Even your icon upgrades with you.</h2>
+        <p class="sec-desc">Activating PRO or STUDIO dynamically swaps your title bar, taskbar, dialogs, and extension icon to match your workspace.</p>
+      </div>
+      <div class="logo-trio">
+        <div class="logo-card reveal">
+          <img src="assets/logo_free.png" alt="VidaPilot Free Neon Yellow logo" />
+          <h3>VidaPilot Free</h3>
+          <p>Signature Neon Yellow on matte obsidian zinc.</p>
+        </div>
+        <div class="logo-card pro reveal">
+          <img src="assets/logo_pro.png" alt="VidaPilot PRO Brushed Gold logo" />
+          <h3>VidaPilot PRO</h3>
+          <p>Brushed Champagne Gold with warm amber rim.</p>
+        </div>
+        <div class="logo-card studio reveal">
+          <img src="assets/logo_studio.png" alt="VidaPilot STUDIO Titanium logo" />
+          <h3>VidaPilot STUDIO</h3>
+          <p>Brushed Titanium-Cyan built for studios.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2-Step Install -->
+    <section id="download">
+      <div class="sec-head reveal">
+        <div class="sec-kicker">How It Works</div>
+        <h2>Extension first. Desktop second.</h2>
+        <p class="sec-desc">Start in the browser in seconds, then add the optional Windows companion for full mouse, keyboard, and MCP power.</p>
+      </div>
+      <div class="steps-grid">
+        <div class="step-card reveal">
+          <span class="step-badge">Step 1 • Browser</span>
+          <h3>Install the Browser Extension</h3>
+          <p>Works with Google Chrome, Microsoft Edge, and Perplexity Comet. Gives AI safe DOM reading, Set-of-Mark element badges, and protected-domain blocking right away.</p>
+          <a class="btn btn-ghost" href="#pricing">Store Release Coming Soon</a>
+          <div class="step-note">Zero eval, zero inline scripts, Manifest V3 compliant.</div>
+        </div>
+        <div class="step-card reveal">
+          <span class="step-badge">Step 2 • Windows 11</span>
+          <h3>Add VidaPilot Desktop (Optional)</h3>
+          <p>Standalone <code>VidaPilot.exe</code> with built-in <code>--mcp</code> stdio server (zero Python required). Enables full OS mouse, keyboard, and red Last-Click Crosshair verification.</p>
+          <a class="btn btn-primary" href="https://github.com/JamiiDels/vidapilot/releases/latest">Download VidaPilot.exe</a>
+          <div class="step-note">Pairs locally over <code>127.0.0.1:8765</code> with your private token.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Safety Architecture -->
+    <section id="safety">
+      <div class="sec-head reveal">
+        <div class="sec-kicker">Trust &amp; Security</div>
+        <h2>Designed so you always hold the brakes.</h2>
+        <p class="sec-desc">No silent background actions. No cloud relays. Every single action passes through local safety guardrails first.</p>
+      </div>
+      <div class="safety-grid">
+        <div class="safe-card reveal">
+          <div class="safe-icon">&#128274;</div>
+          <h3>Loopback Only</h3>
+          <p>Strictly binds to <code>127.0.0.1</code> with a 32-character pairing token and rejects all cross-origin websites.</p>
+        </div>
+        <div class="safe-card reveal">
+          <div class="safe-icon">&#9889;</div>
+          <h3>Hardware Kill-Switches</h3>
+          <p>Press <strong>F12</strong>, <strong>Ctrl+Alt+S</strong>, or slam your mouse to <strong>(0, 0)</strong> to stop and disarm immediately.</p>
+        </div>
+        <div class="safe-card reveal">
+          <div class="safe-icon">&#128737;</div>
+          <h3>Password &amp; Bank Lock</h3>
+          <p>Password fields, banking domains, and sensitive windows are hard-blocked from both capture and input.</p>
+        </div>
+        <div class="safe-card reveal">
+          <div class="safe-icon">&#128065;</div>
+          <h3>Zero Telemetry</h3>
+          <p>Logs and settings stay on your PC. Read the full <a href="privacy.html" style="color:#facc15;">Privacy Policy</a> anytime.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pricing -->
+    <section id="pricing">
+      <div class="sec-head reveal">
+        <div class="sec-kicker">Simple Pricing</div>
+        <h2>No subscriptions. Pay once, keep it.</h2>
+        <p class="sec-desc">Bring your own ChatGPT, Gemini, Claude, or coding AI account.</p>
+      </div>
+      <div class="price-grid">
+        <div class="price-card reveal">
+          <div class="price-top">
+            <h3>Free Forever</h3>
+            <img src="assets/logo_free.png" alt="" />
+          </div>
+          <div class="price">$0</div>
+          <ul class="feat-list">
+            <li>Full OS mouse &amp; keyboard control</li>
+            <li>Browser DOM &amp; Set-of-Mark badges</li>
+            <li>Red Last-Click Crosshair &amp; Eco Vision</li>
+            <li>All safety kill-switches &amp; 1 AI worker</li>
+          </ul>
+          <a class="btn btn-ghost btn-full" href="#download">Start Free</a>
+        </div>
+
+        <div class="price-card pro reveal">
+          <div class="price-top">
+            <h3>VidaPilot PRO</h3>
+            <img src="assets/logo_pro.png" alt="" />
+          </div>
+          <div class="price">$10 <small>one-time</small></div>
+          <ul class="feat-list">
+            <li>Everything in Free Forever</li>
+            <li>Up to 5 parallel AI workers</li>
+            <li>Colored multi-tab virtual AI cursors</li>
+            <li>Obsidian Gold UI + Gold logo + Turbo 80ms</li>
+          </ul>
+          <a class="btn btn-primary btn-full" href="https://francisdeliso8.gumroad.com/l/vidapilot-pro">Buy Pro — $10</a>
+        </div>
+
+        <div class="price-card studio reveal">
+          <div class="price-top">
+            <h3>VidaPilot STUDIO</h3>
+            <img src="assets/logo_studio.png" alt="" />
+          </div>
+          <div class="price">$29 <small>one-time</small></div>
+          <ul class="feat-list">
+            <li>Everything in PRO</li>
+            <li>Commercial license (up to 5 PCs)</li>
+            <li>Export Audit Log (.jsonl)</li>
+            <li>Titanium UI + Titanium logo + Priority support</li>
+          </ul>
+          <a class="btn btn-studio btn-full" href="https://francisdeliso8.gumroad.com/l/vidapilot-team">Buy Studio — $29</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Supporters Wall of Fame -->
+    <section id="supporters">
+      <div class="sec-head reveal">
+        <div class="sec-kicker">Wall of Fame</div>
+        <h2>Supporters</h2>
+        <p class="sec-desc">People who help keep Full OS AI control 100% Free Forever.</p>
+      </div>
+      <div class="supporters-box reveal" id="supportersBox">
+        <div class="sad-face" aria-hidden="true">&#9785;</div>
+        <h3 style="margin:0 0 6px; font-size:20px; color:#fff;">No supporters yet...</h3>
+        <p style="margin:0 0 22px; color:var(--muted); font-size:14.5px;">Be the first legend on the VidaPilot Wall of Fame.</p>
+        <a class="btn btn-primary" href="https://francisdeliso8.gumroad.com/l/support-vidapilot">Become Supporter #1</a>
+        <p class="privacy-note">Credit is 100% opt-in at checkout — use a handle or stay Anonymous.</p>
+      </div>
+    </section>
+
+    <!-- Custom Tools & Websites -->
+    <section>
+      <div class="custom-banner reveal">
+        <div>
+          <h3>Need a Custom AI Tool, Extension, or Website?</h3>
+          <p>We build tailored browser extensions, Windows automation workflows, scrapers, and minimalist websites directly for individuals and small teams.</p>
+        </div>
+        <a class="btn btn-ghost" href="mailto:francisdeliso28@gmail.com?subject=VidaPilot%20%E2%80%94%20Custom%20Tool%20%2F%20Website%20Request">Email francisdeliso28@gmail.com</a>
+      </div>
+    </section>
+
+    <footer>
+      <div class="foot-inner">
+        <span>&copy; 2026 VidaPilot &bull; Local-first AI PC &amp; Browser Control</span>
+        <div class="foot-links">
+          <a href="privacy.html">Privacy Policy</a>
+          <a href="https://francisdeliso8.gumroad.com/l/support-vidapilot">Support</a>
+          <a href="mailto:francisdeliso28@gmail.com">francisdeliso28@gmail.com</a>
+        </div>
+      </div>
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+      // 1. Scroll-reveal sections
+      const revealEls = document.querySelectorAll(".reveal");
+      if (reduced || !("IntersectionObserver" in window)) {
+        revealEls.forEach((el) => el.classList.add("visible"));
+      } else {
+        const revObs = new IntersectionObserver(
+          (entries) => {
+            entries.forEach((entry) => {
+              if (entry.isIntersecting) {
+                entry.target.classList.add("visible");
+                revObs.unobserve(entry.target);
+              }
+            });
+          },
+          { threshold: 0.14 }
+        );
+        revealEls.forEach((el) => revObs.observe(el));
+      }
+
+      // 2. Scroll-linked 3D Hero Product Stage
+      const heroStage = document.getElementById("heroStage");
+      const heroTrio = document.getElementById("heroTrio");
+      const shotLeft = document.getElementById("shotLeft");
+      const shotRight = document.getElementById("shotRight");
+      const shotCenter = document.getElementById("shotCenter");
+
+      function updateHeroParallax() {
+        if (!heroStage || !heroTrio) return;
+        const rect = heroStage.getBoundingClientRect();
+        const vh = window.innerHeight || 800;
+        const raw = (vh - rect.top) / (vh + rect.height);
+        const p = Math.max(0, Math.min(1, raw));
+        // Level out as you scroll into view
+        const tilt = (1 - Math.min(1, p * 1.45)) * 10;
+        const lift = (0.5 - p) * 28;
+        const spread = 165 + p * 145;
+        const sideScale = 0.84 + Math.min(1, p * 1.2) * 0.08;
+        const sideAngle = 14 - Math.min(1, p * 1.3) * 7;
+
+        heroTrio.style.transform = "rotateX(" + tilt.toFixed(2) + "deg) translateY(" + lift.toFixed(1) + "px)";
+        shotCenter.style.transform = "scale(" + (0.96 + Math.min(1, p * 1.3) * 0.06).toFixed(3) + ")";
+        shotLeft.style.transform = "translateX(calc(-50% - " + spread.toFixed(1) + "px)) rotateY(" + sideAngle.toFixed(2) + "deg) scale(" + sideScale.toFixed(3) + ")";
+        shotRight.style.transform = "translateX(calc(50% + " + spread.toFixed(1) + "px)) rotateY(-" + sideAngle.toFixed(2) + "deg) scale(" + sideScale.toFixed(3) + ")";
+      }
+
+      if (!reduced) {
+        let ticking = false;
+        window.addEventListener("scroll", function () {
+          if (!ticking) {
+            window.requestAnimationFrame(function () {
+              updateHeroParallax();
+              ticking = false;
+            });
+            ticking = true;
+          }
+        }, { passive: true });
+        updateHeroParallax();
+      } else {
+        shotLeft.style.transform = "translateX(calc(-50% - 260px)) scale(0.9)";
+        shotRight.style.transform = "translateX(calc(50% + 260px)) scale(0.9)";
+      }
+
+      // 3. Sticky Scroll-Driven Showcase
+      const chapters = Array.from(document.querySelectorAll(".chapter"));
+      const imgs = Array.from(document.querySelectorAll(".pedestal-img"));
+      const pedestal = document.getElementById("stickyPedestal");
+      const stageLogo = document.getElementById("stageLogo");
+      const stageCaption = document.getElementById("stageCaptionText");
+
+      function activateChapter(idx) {
+        const ch = chapters[idx];
+        if (!ch) return;
+        chapters.forEach((c, i) => c.classList.toggle("active", i === idx));
+        imgs.forEach((im, i) => im.classList.toggle("active", i === idx));
+        pedestal.dataset.theme = ch.dataset.theme || "free";
+        stageLogo.src = ch.dataset.logo || "assets/logo_free.png";
+        stageCaption.textContent = ch.dataset.caption || "";
+      }
+
+      chapters.forEach((ch, idx) => {
+        ch.addEventListener("click", () => activateChapter(idx));
+      });
+
+      if ("IntersectionObserver" in window && chapters.length) {
+        const chapObs = new IntersectionObserver(
+          (entries) => {
+            entries.forEach((entry) => {
+              if (entry.isIntersecting) {
+                const idx = Number(entry.target.dataset.index || 0);
+                activateChapter(idx);
+              }
+            });
+          },
+          { rootMargin: "-38% 0px -38% 0px", threshold: 0.01 }
+        );
+        chapters.forEach((c) => chapObs.observe(c));
+      }
+
+      // 4. Live Supporters Wall of Fame (reads docs/supporters.json when hosted)
+      fetch("./supporters.json", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : []))
+        .then((list) => {
+          if (!Array.isArray(list) || list.length === 0) return;
+          const box = document.getElementById("supportersBox");
+          const chips = list
+            .map((item) => {
+              const name = String(item.name || "Anonymous").replace(/[&<>"']/g, "");
+              const tier = String(item.tier || "Supporter").replace(/[&<>"']/g, "");
+              return '<span class="supporter-chip"><span>' + name + '</span><span class="supporter-tier">' + tier + "</span></span>";
+            })
+            .join("");
+          box.innerHTML =
+            '<h3 style="margin:0 0 6px; font-size:20px; color:#fff;">Thank you to our supporters</h3>' +
+            '<div class="supporter-list">' + chips + "</div>" +
+            '<a class="btn btn-primary" href="https://francisdeliso8.gumroad.com/l/support-vidapilot">Support VidaPilot</a>' +
+            '<p class="privacy-note">Credit is 100% opt-in at checkout — use a handle or stay Anonymous.</p>';
+        })
+        .catch(() => {});
+    })();
+  </script>
+</body>
+</html>
