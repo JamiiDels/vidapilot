@@ -253,6 +253,20 @@ async def check_server_safety_and_ws() -> None:
                 async with session.get(f"{base_url}/api/rules", headers=auth_headers) as r:
                     rules = await r.json()
                     assert rules["auto_start_on_prompt"] is False, "emergency_stop must disable auto_start_on_prompt!"
+
+                # 8e. Normal Stop button preserves auto_start_on_prompt; UI prefs persist across reload
+                safety.set_auto_start_on_prompt(True, source="gui")
+                safety.set_ui_prefs(pinned=False, view_mode="mini", source="gui")
+                safety.set_armed(True, source="gui")
+                safety.emergency_stop("Stop Button", reset_auto_start=False)
+                assert safety.armed is False, "Stop button must disarm"
+                assert safety.auto_start_on_prompt is True, "Stop button must preserve auto_start_on_prompt"
+                reloaded = SafetyManager(base_dir=tmp_path, start_monitor=False)
+                assert reloaded.auto_start_on_prompt is True, "auto_start_on_prompt must persist"
+                assert reloaded.pinned is False, "pinned preference must persist"
+                assert reloaded.view_mode == "mini", "view_mode preference must persist"
+                safety.set_auto_start_on_prompt(False, source="gui")
+                safety.set_ui_prefs(pinned=True, view_mode="full", source="gui")
                 # Re-arm for step 9 WebSocket tests
                 async with session.post(f"{base_url}/api/arm", json={"armed": True}, headers=auth_headers) as r:
                     assert (await r.json())["state"]["armed"] is True
@@ -412,7 +426,90 @@ async def check_server_safety_and_ws() -> None:
                 finally:
                     os.environ.pop("VIDAPILOT_ALLOW_DEV_KEYS", None)
 
-                # 10. Audit log JSONL persisted
+                # 10. Upgrade tests: unregister frees slot, dead PID pruned, auto-pace, scan_desktop_ui, region/if_changed
+                # Release any AI worker slots left over from step 9 so Free tier starts empty
+                async with session.get(f"{base_url}/api/clients", headers=auth_headers) as r:
+                    for c in (await r.json())["clients"]:
+                        if c.get("kind") == "ai":
+                            await session.post(
+                                f"{base_url}/api/client/unregister",
+                                json={"client_id": c["id"]},
+                                headers=auth_headers,
+                            )
+
+                # Free-tier worker slot: register client A, unregister -> client B immediately allowed
+                async with session.post(
+                    f"{base_url}/api/client/register",
+                    json={"client_id": "mcp-slot-a", "name": "Worker A", "pid": os.getpid()},
+                    headers=auth_headers,
+                ) as r:
+                    assert r.status == 200 and (await r.json())["ok"] is True
+                async with session.post(
+                    f"{base_url}/api/client/unregister",
+                    json={"client_id": "mcp-slot-a"},
+                    headers=auth_headers,
+                ) as r:
+                    assert r.status == 200 and (await r.json())["removed"] is True
+                async with session.post(
+                    f"{base_url}/api/client/register",
+                    json={"client_id": "mcp-slot-b", "name": "Worker B", "pid": 999999},
+                    headers=auth_headers,
+                ) as r:
+                    assert r.status == 200 and (await r.json())["ok"] is True
+                # Dead PID 999999 must be pruned automatically so Worker C fits on Free tier
+                async with session.get(f"{base_url}/api/clients", headers=auth_headers) as r:
+                    cids = {c["id"] for c in (await r.json())["clients"]}
+                    assert "mcp-slot-b" not in cids, f"Dead PID worker should have been pruned: {cids}"
+                async with session.post(
+                    f"{base_url}/api/client/register",
+                    json={"client_id": "mcp-slot-c", "name": "Worker C", "pid": os.getpid()},
+                    headers=auth_headers,
+                ) as r:
+                    assert r.status == 200 and (await r.json())["ok"] is True
+                async with session.post(
+                    f"{base_url}/api/client/unregister",
+                    json={"client_id": "mcp-slot-c"},
+                    headers=auth_headers,
+                ) as r:
+                    assert r.status == 200
+
+                # Auto-pacing: two rapid real-path input checks with 60ms interval must NOT hit "Rate limited"
+                safety.min_action_interval_ms = 60
+                safety.mark_input_executed()
+                wait_rem = safety.get_input_cooldown_ms()
+                assert 0 < wait_rem <= 65, f"Expected positive cooldown, got {wait_rem}"
+                await asyncio.sleep((wait_rem + 10) / 1000.0)
+                assert safety.get_input_cooldown_ms() == 0, "Expected cooldown to expire after wait"
+                safety.min_action_interval_ms = 0
+
+                # scan_desktop_ui blocked on sensitive window
+                active_window["title"] = "1Password - Vault"
+                async with session.post(
+                    f"{base_url}/api/action",
+                    json={"action": "scan_desktop_ui"},
+                    headers=auth_headers,
+                ) as r:
+                    sc_blk = await r.json()
+                    assert sc_blk["status"] == "blocked", f"Expected scan_desktop_ui blocked on 1Password, got {sc_blk}"
+                active_window["title"] = "Google Chrome - Example"
+                async with session.post(
+                    f"{base_url}/api/action",
+                    json={"action": "scan_desktop_ui", "max_elements": 10},
+                    headers=auth_headers,
+                ) as r:
+                    sc_ok = await r.json()
+                    assert "ok" in sc_ok and "elements" in sc_ok or "error" in sc_ok
+
+                # region crop & if_changed capture
+                full_cap = controller.capture_screen(draw_grid=True, max_width=640, jpeg_quality=60)
+                assert full_cap["ok"] and "image_b64" in full_cap
+                reg_cap = controller.capture_screen(draw_grid=True, max_width=640, jpeg_quality=60, region=[250, 250, 750, 750])
+                assert reg_cap["ok"] and reg_cap.get("region") == [250.0, 250.0, 750.0, 750.0]
+                assert reg_cap["image_size"][0] <= 640 and reg_cap["image_size"][1] <= 550
+                unch_cap = controller.capture_screen(draw_grid=True, max_width=640, jpeg_quality=60, if_changed=True)
+                assert unch_cap["ok"] and (unch_cap.get("unchanged") is True or "screen_changed_pct" in unch_cap)
+
+                # 11. Audit log JSONL persisted
                 audit_lines = safety.audit_log_path.read_text(encoding="utf-8").strip().splitlines()
                 assert len(audit_lines) >= 5, f"Expected audit log entries, found {len(audit_lines)}"
                 json.loads(audit_lines[-1])
@@ -446,6 +543,7 @@ def check_mcp_server() -> None:
         tools = tools_resp["result"]["tools"]
         tool_names = {t["name"] for t in tools}
         expected = {
+            "scan_desktop_ui",
             "capture_screen_with_crosshair",
             "mouse_click",
             "mouse_move",
@@ -461,7 +559,60 @@ def check_mcp_server() -> None:
         proc.terminate()
         proc.wait(timeout=3)
 
-    print("[PASS] MCP JSON-RPC 2.0 stdio server (9 tools verified)")
+    print("[PASS] MCP JSON-RPC 2.0 stdio server (10 tools verified)")
+
+
+def check_desktop_ui_scanner() -> None:
+    if sys.platform != "win32":
+        print("[SKIP] Desktop UI scanner check (Windows only)")
+        return
+    import time
+    from desktop_app.ui_scanner import scan_foreground_window
+
+    win_code = (
+        "import ctypes, tkinter as tk\n"
+        "root = tk.Tk()\n"
+        "root.title('VidaPilot UIA Test')\n"
+        "root.geometry('360x160+400+300')\n"
+        "root.attributes('-topmost', True)\n"
+        "e = tk.Entry(root); e.insert(0, 'hello'); e.pack(pady=10)\n"
+        "b = tk.Button(root, text='Click Me'); b.pack(pady=10)\n"
+        "root.update()\n"
+        "hwnd = ctypes.windll.user32.GetParent(root.winfo_id()) or root.winfo_id()\n"
+        "print(f'HWND={hwnd}', flush=True)\n"
+        "root.after(10000, root.destroy)\n"
+        "root.mainloop()\n"
+    )
+    proc = subprocess.Popen(
+        [sys.executable, "-c", win_code],
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        assert proc.stdout is not None
+        line = proc.stdout.readline().strip()
+        assert line.startswith("HWND="), f"Did not receive HWND: {line!r}"
+        hwnd = int(line.split("=", 1)[1])
+        time.sleep(0.25)
+        res1 = scan_foreground_window((1920, 1080), 30, hwnd=hwnd)
+        assert res1.get("ok") is True, f"UI scan failed: {res1}"
+        assert res1.get("window_title") == "VidaPilot UIA Test", f"Unexpected window title: {res1}"
+        assert int(res1.get("count", 0)) == 2, f"Expected exact 2 unique controls (Entry+Button), got: {res1}"
+        wbox = res1.get("window_box_norm")
+        assert isinstance(wbox, list) and len(wbox) == 4 and all(0 <= v <= 1000 for v in wbox), f"Invalid window_box_norm: {wbox}"
+
+        t0 = time.perf_counter()
+        res2 = scan_foreground_window((1920, 1080), 30, hwnd=hwnd)
+        warm_ms = (time.perf_counter() - t0) * 1000.0
+        assert res2.get("ok") is True and int(res2.get("count", 0)) == 2, f"Warm scan mismatch: {res2}"
+        assert warm_ms < 500.0, f"Expected warm scan <500ms, got {warm_ms:.1f}ms"
+        print(f"[PASS] Desktop UI scanner ({res2.get('scan_mode')}, {res2.get('count')} unique controls, warm={warm_ms:.0f}ms)")
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=3)
+        except Exception:
+            pass
 
 
 def main() -> int:
@@ -469,6 +620,7 @@ def main() -> int:
     check_win32_and_crosshair()
     asyncio.run(check_server_safety_and_ws())
     check_mcp_server()
+    check_desktop_ui_scanner()
     print("ALL VERIFICATION CHECKS PASSED")
     return 0
 
