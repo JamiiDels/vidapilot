@@ -7,7 +7,10 @@ and requires X-Auth-Token (or ?token= for /ws) on all privileged routes.
 from __future__ import annotations
 
 import asyncio
+import ctypes
+from ctypes import wintypes
 import json
+import sys
 import threading
 import time
 import uuid
@@ -18,7 +21,37 @@ from aiohttp import WSMsgType, web
 
 from .controller import PCController
 from .licensing import LicenseManager
-from .safety import VISION_PRESETS, SafetyManager
+from .safety import INPUT_ACTIONS, VISION_PRESETS, SafetyManager
+from .ui_scanner import scan_foreground_window
+
+
+AI_CLIENT_IDLE_TTL_S = 90.0
+
+
+def _is_pid_alive(pid: int) -> bool:
+    """Return False when a recorded Windows process ID has definitely exited."""
+    if pid <= 0:
+        return False
+    if sys.platform != "win32":
+        return True
+    try:
+        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        STILL_ACTIVE = 259
+        handle = ctypes.windll.kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid))
+        if not handle:
+            # Error 5 (ACCESS_DENIED) means the process exists; error 87 means it does not
+            err = ctypes.windll.kernel32.GetLastError()
+            return err == 5
+        try:
+            code = wintypes.DWORD(0)
+            ok = ctypes.windll.kernel32.GetExitCodeProcess(handle, ctypes.byref(code))
+            if not ok:
+                return True
+            return int(code.value) == STILL_ACTIVE
+        finally:
+            ctypes.windll.kernel32.CloseHandle(handle)
+    except Exception:
+        return True
 
 
 def _origin_allowed(origin: Optional[str]) -> bool:
@@ -86,6 +119,7 @@ class BridgeServer:
         self.app.router.add_get("/api/clients", self.handle_get_clients)
         self.app.router.add_post("/api/clients/disconnect", self.handle_disconnect_client)
         self.app.router.add_post("/api/client/register", self.handle_register_client)
+        self.app.router.add_post("/api/client/unregister", self.handle_unregister_client)
         self.app.router.add_get("/api/license", self.handle_get_license)
         self.app.router.add_post("/api/license/activate", self.handle_activate_license)
         self.app.router.add_post("/api/license/deactivate", self.handle_deactivate_license)
@@ -128,39 +162,61 @@ class BridgeServer:
             except Exception:
                 pass
 
+    def _prune_stale_ai_clients_locked(self, now: float) -> bool:
+        stale = []
+        for cid, meta in self._ai_clients.items():
+            if now - float(meta.get("last_seen", now)) > AI_CLIENT_IDLE_TTL_S:
+                stale.append(cid)
+                continue
+            pid = meta.get("pid")
+            if isinstance(pid, int) and pid > 0 and not _is_pid_alive(pid):
+                stale.append(cid)
+        for cid in stale:
+            self._ai_clients.pop(cid, None)
+        return bool(stale)
+
     def get_connected_clients(self) -> list[dict]:
         now = time.time()
+        pruned = False
         with self._clients_lock:
-            stale = [cid for cid, meta in self._ai_clients.items() if now - float(meta.get("last_seen", now)) > 300.0]
-            for cid in stale:
-                self._ai_clients.pop(cid, None)
+            pruned = self._prune_stale_ai_clients_locked(now)
             combined = [dict(m) for m in self._ws_meta.values()] + [dict(m) for m in self._ai_clients.values()]
+        if pruned:
+            self._emit_clients_changed()
         combined.sort(key=lambda c: (0 if c.get("kind") == "extension" else 1, c.get("connected_at", ""), c.get("id", "")))
         return combined
 
     def _can_accept_ai_worker(self, client_id: str) -> tuple[bool, str]:
         now = time.time()
+        pruned = False
+        allowed = False
         with self._clients_lock:
-            stale = [cid for cid, meta in self._ai_clients.items() if now - float(meta.get("last_seen", now)) > 300.0]
-            for cid in stale:
-                self._ai_clients.pop(cid, None)
-            if client_id in self._ai_clients:
-                return (True, "")
-            limit = self.license_mgr.max_ai_workers
-            if len(self._ai_clients) < limit:
-                return (True, "")
+            pruned = self._prune_stale_ai_clients_locked(now)
+            if client_id in self._ai_clients or len(self._ai_clients) < self.license_mgr.max_ai_workers:
+                allowed = True
+        if pruned:
+            self._emit_clients_changed()
+        if allowed:
+            return (True, "")
         return (
             False,
             "Free includes full OS control for 1 active AI worker. Activate VidaPilot Pro ($10 one-time) in the Plans tab to run up to 5 parallel AI workers & multi-tab virtual cursors.",
         )
 
-    def _upsert_ai_client(self, client_id: str, name: str, detail: str = "MCP / API") -> None:
+    def _upsert_ai_client(
+        self,
+        client_id: str,
+        name: str,
+        detail: str = "MCP / API",
+        pid: Optional[int] = None,
+    ) -> None:
         now = time.time()
         changed = False
+        valid_pid = pid if (isinstance(pid, int) and pid > 0) else None
         with self._clients_lock:
             existing = self._ai_clients.get(client_id)
             if existing is None:
-                self._ai_clients[client_id] = {
+                entry = {
                     "id": client_id,
                     "name": name[:32],
                     "kind": "ai",
@@ -168,12 +224,17 @@ class BridgeServer:
                     "connected_at": datetime.now().strftime("%H:%M:%S"),
                     "last_seen": now,
                 }
+                if valid_pid is not None:
+                    entry["pid"] = valid_pid
+                self._ai_clients[client_id] = entry
                 changed = True
             else:
                 if existing.get("name") != name[:32] or existing.get("detail") != detail[:24]:
                     existing["name"] = name[:32]
                     existing["detail"] = detail[:24]
                     changed = True
+                if valid_pid is not None and existing.get("pid") != valid_pid:
+                    existing["pid"] = valid_pid
                 existing["last_seen"] = now
         if changed:
             self._emit_clients_changed()
@@ -477,8 +538,32 @@ class BridgeServer:
             )
         name = str(body.get("name", "MCP AI Client")).strip() or "MCP AI Client"
         detail = str(body.get("detail", "MCP")).strip() or "MCP"
-        self._upsert_ai_client(client_id, name, detail=detail)
+        raw_pid = body.get("pid") or request.headers.get("X-Client-Pid")
+        try:
+            pid = int(raw_pid) if raw_pid is not None and str(raw_pid).strip() else None
+        except Exception:
+            pid = None
+        self._upsert_ai_client(client_id, name, detail=detail, pid=pid)
         return web.json_response({"ok": True, "client_id": client_id, "clients": self.get_connected_clients()})
+
+    async def handle_unregister_client(self, request: web.Request) -> web.Response:
+        """Allow an MCP/API worker to release its slot cleanly on shutdown (without revocation)."""
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        client_id = (str(body.get("client_id", "")).strip() or (request.headers.get("X-Client-Id") or "").strip())
+        if not client_id:
+            return web.json_response({"ok": False, "error": "Missing client_id"}, status=400)
+        removed = False
+        with self._clients_lock:
+            if client_id in self._ai_clients:
+                self._ai_clients.pop(client_id, None)
+                removed = True
+        if removed:
+            self.safety.log_event("ai", "client_unregister", client_id, "ok", "Released worker slot cleanly")
+            self._emit_clients_changed()
+        return web.json_response({"ok": True, "removed": removed, "client_id": client_id})
 
     async def handle_get_state(self, request: web.Request) -> web.Response:
         include_image = request.query.get("include_image", "0") == "1"
@@ -627,7 +712,12 @@ class BridgeServer:
             else:
                 eff_name = "Local API Client"
                 eff_detail = "HTTP"
-            self._upsert_ai_client(eff_id, eff_name, detail=eff_detail)
+            raw_pid = request.headers.get("X-Client-Pid") or body.get("pid")
+            try:
+                pid = int(raw_pid) if raw_pid is not None and str(raw_pid).strip() else None
+            except Exception:
+                pid = None
+            self._upsert_ai_client(eff_id, eff_name, detail=eff_detail, pid=pid)
 
         if eff_id and not body.get("worker_id"):
             body["worker_id"] = eff_id
@@ -662,6 +752,12 @@ class BridgeServer:
             st = self.safety.get_state()
             st["extension_connected"] = self.extension_connected
             return {"ok": True, "status": "ok", "state": st}
+
+        # Auto-pace fast consecutive physical input actions instead of hard-failing them
+        if action in INPUT_ACTIONS and self.safety.armed and not dry_run:
+            wait_ms = self.safety.get_input_cooldown_ms()
+            if wait_ms > 0:
+                await asyncio.sleep((wait_ms + 5) / 1000.0)
 
         verdict = self.safety.evaluate_action(action_dict, source=source)
         decision = verdict["decision"]
@@ -739,6 +835,7 @@ class BridgeServer:
                 return {"ok": False, "status": "error", "error": "Provide a non-empty 'steps' array (up to 6 actions)."}
             if len(steps) > 6:
                 steps = steps[:6]
+            before_thumb = None if dry_run else await asyncio.to_thread(self.controller.grab_diff_thumb)
             results: list[dict] = []
             for idx, step in enumerate(steps):
                 if not isinstance(step, dict) or not step.get("action"):
@@ -749,7 +846,7 @@ class BridgeServer:
                     results.append({"ok": False, "status": "error", "error": "Nested batch_actions is not allowed."})
                     break
                 if idx > 0:
-                    await asyncio.sleep(max(0.15, self.safety.min_action_interval_ms / 1000.0))
+                    await asyncio.sleep(max(0.12, self.safety.min_action_interval_ms / 1000.0))
                 if not self.safety.armed and sub_act not in {"ping", "status", "emergency_stop", "browser_action"}:
                     results.append({"ok": False, "status": "blocked", "reason": "Controller disarmed mid-batch."})
                     break
@@ -763,23 +860,76 @@ class BridgeServer:
                         "results": results,
                         "stopped_reason": res.get("reason") or res.get("error") or "Step did not succeed",
                     }
-            return {"ok": True, "status": "executed", "executed_count": len(results), "results": results}
+            out = {"ok": True, "status": "executed", "executed_count": len(results), "results": results}
+            if before_thumb is not None:
+                await asyncio.sleep(0.06)
+                after_thumb = await asyncio.to_thread(self.controller.grab_diff_thumb)
+                after_title = self.safety.get_foreground_window_title()
+                out["window_title"] = after_title
+                out["window_changed"] = after_title != window_title
+                diff_pct = self.controller.compute_diff_pct(before_thumb, after_thumb)
+                if diff_pct is not None:
+                    out["screen_changed_pct"] = diff_pct
+            return out
+
+        if action == "scan_desktop_ui":
+            max_elements = int(action_dict.get("max_elements") or 60)
+            filter_text = str(action_dict.get("filter_text") or "")
+            res = await asyncio.to_thread(
+                scan_foreground_window,
+                self.controller.get_screen_size(),
+                max_elements,
+                filter_text,
+            )
+            self.safety.log_event(
+                source,
+                action,
+                f"{res.get('count', 0)} controls",
+                "executed" if res.get("ok") else "failed",
+                filter_text or str(res.get("error", "")),
+                window_title=window_title,
+            )
+            res["status"] = "executed" if res.get("ok") else "failed"
+            res.setdefault("window_title", window_title)
+            return res
 
         if action == "capture_screen":
             preset = VISION_PRESETS.get(self.safety.vision_preset, VISION_PRESETS["eco"])
             draw_grid = bool(action_dict.get("draw_grid", True))
             max_width = int(action_dict.get("max_width") or preset["max_width"])
             jpeg_quality = int(action_dict.get("jpeg_quality") or preset["jpeg_quality"])
-            res = await asyncio.to_thread(self.controller.capture_screen, draw_grid, max_width, jpeg_quality)
-            if self._on_preview_updated:
+            region = action_dict.get("region")
+            if_changed = bool(action_dict.get("if_changed", False))
+            res = await asyncio.to_thread(
+                self.controller.capture_screen,
+                draw_grid,
+                max_width,
+                jpeg_quality,
+                region,
+                if_changed,
+            )
+            if not res.get("unchanged") and self._on_preview_updated:
                 try:
                     self._on_preview_updated()
                 except Exception:
                     pass
-            self.safety.log_event(source, action, f"{res['screen_size'][0]}x{res['screen_size'][1]}", "executed", "Captured screenshot", window_title=window_title)
+            detail_msg = "Screen unchanged (skipped image)" if res.get("unchanged") else "Captured screenshot"
+            self.safety.log_event(source, action, f"{res['screen_size'][0]}x{res['screen_size'][1]}", "executed", detail_msg, window_title=window_title)
             res["status"] = "executed"
             res["window_title"] = window_title
             return res
+
+        async def _finish_input_action(res_dict: dict, before_thumb: Optional[bytes]) -> dict:
+            if not dry_run and res_dict.get("ok") and before_thumb is not None:
+                await asyncio.sleep(0.06)
+                after_thumb = await asyncio.to_thread(self.controller.grab_diff_thumb)
+                after_title = self.safety.get_foreground_window_title()
+                res_dict["window_title"] = after_title
+                res_dict["window_changed"] = after_title != window_title
+                diff_pct = self.controller.compute_diff_pct(before_thumb, after_thumb)
+                if diff_pct is not None:
+                    res_dict["screen_changed_pct"] = diff_pct
+            return res_dict
 
         if action == "mouse_move":
             nx = float(action_dict.get("norm_x", 500))
@@ -795,37 +945,41 @@ class BridgeServer:
             ny = float(action_dict.get("norm_y", 500))
             btn = str(action_dict.get("button", "left"))
             dbl = bool(action_dict.get("double", False))
+            before_thumb = None if dry_run else await asyncio.to_thread(self.controller.grab_diff_thumb)
             self.safety.mark_input_executed()
             res = await asyncio.to_thread(self.controller.mouse_click, nx, ny, btn, dbl, dry_run)
             self.safety.log_event(source, action, f"({int(nx)}, {int(ny)}) {btn}", "executed" if res.get("ok") else "failed", "dry_run" if dry_run else "", window_title=window_title)
             res["status"] = "executed" if res.get("ok") else "failed"
-            return res
+            return await _finish_input_action(res, before_thumb)
 
         if action == "mouse_scroll":
             clicks = int(action_dict.get("clicks", -3))
             nx = float(action_dict["norm_x"]) if action_dict.get("norm_x") is not None else None
             ny = float(action_dict["norm_y"]) if action_dict.get("norm_y") is not None else None
+            before_thumb = None if dry_run else await asyncio.to_thread(self.controller.grab_diff_thumb)
             self.safety.mark_input_executed()
             res = await asyncio.to_thread(self.controller.mouse_scroll, clicks, nx, ny, dry_run)
             self.safety.log_event(source, action, f"clicks={clicks}", "executed" if res.get("ok") else "failed", "dry_run" if dry_run else "", window_title=window_title)
             res["status"] = "executed" if res.get("ok") else "failed"
-            return res
+            return await _finish_input_action(res, before_thumb)
 
         if action == "keyboard_type":
             text = str(action_dict.get("text", ""))
+            before_thumb = None if dry_run else await asyncio.to_thread(self.controller.grab_diff_thumb)
             self.safety.mark_input_executed()
             res = await asyncio.to_thread(self.controller.keyboard_type, text, dry_run)
             self.safety.log_event(source, action, target, "executed" if res.get("ok") else "failed", "dry_run" if dry_run else "", window_title=window_title)
             res["status"] = "executed" if res.get("ok") else "failed"
-            return res
+            return await _finish_input_action(res, before_thumb)
 
         if action == "keyboard_hotkey":
             hotkey = str(action_dict.get("hotkey", ""))
+            before_thumb = None if dry_run else await asyncio.to_thread(self.controller.grab_diff_thumb)
             self.safety.mark_input_executed()
             res = await asyncio.to_thread(self.controller.keyboard_hotkey, hotkey, dry_run)
             self.safety.log_event(source, action, hotkey, "executed" if res.get("ok") else "failed", "dry_run" if dry_run else "", window_title=window_title)
             res["status"] = "executed" if res.get("ok") else "failed"
-            return res
+            return await _finish_input_action(res, before_thumb)
 
         if action == "browser_action":
             res = await self._relay_browser_action(action_dict)

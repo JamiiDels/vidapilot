@@ -176,6 +176,7 @@ class PCController:
         self.last_action_point: Optional[Dict[str, Any]] = None
         self.last_preview_image: Optional[Image.Image] = None
         self.last_screenshot_data_url: Optional[str] = None
+        self._last_capture_thumb: Optional[bytes] = None
         self._font_sm = _load_font(13)
         self._font_md = _load_font(15)
 
@@ -220,11 +221,65 @@ class PCController:
         return max(0, min(1000, nx)), max(0, min(1000, ny))
 
     # ------------------------------------------------------------------
+    # Fast low-res frame diff helper (used for if_changed & action feedback)
+    # ------------------------------------------------------------------
+    def grab_diff_thumb(self) -> Optional[bytes]:
+        try:
+            img = ImageGrab.grab().convert("L").resize((64, 36), Image.Resampling.BILINEAR)
+            return img.tobytes()
+        except Exception:
+            return None
+
+    @staticmethod
+    def compute_diff_pct(before: Optional[bytes], after: Optional[bytes], threshold: int = 8) -> Optional[float]:
+        if not before or not after or len(before) != len(after):
+            return None
+        diff = sum(1 for a, b in zip(before, after) if abs(a - b) > threshold)
+        return round((diff / float(len(before))) * 100.0, 1)
+
+    # ------------------------------------------------------------------
     # Screen capture with Last-Click Crosshair & 0..1000 ruler ticks
     # ------------------------------------------------------------------
-    def capture_screen(self, draw_grid: bool = True, max_width: int = 1280, jpeg_quality: int = 72) -> dict:
+    def capture_screen(
+        self,
+        draw_grid: bool = True,
+        max_width: int = 1280,
+        jpeg_quality: int = 72,
+        region: Optional[List[float]] = None,
+        if_changed: bool = False,
+    ) -> dict:
         img = ImageGrab.grab().convert("RGB")
         full_w, full_h = img.size
+        cx, cy = self.get_cursor_pos()
+        cur_nx, cur_ny = self.pixel_to_norm(cx, cy)
+
+        # Compute raw thumbnail BEFORE stamping grid/crosshair so diff stays accurate
+        raw_thumb = img.convert("L").resize((64, 36), Image.Resampling.BILINEAR).tobytes()
+        valid_region: Optional[List[float]] = None
+        if isinstance(region, (list, tuple)) and len(region) == 4:
+            try:
+                rx1, ry1, rx2, ry2 = [max(0.0, min(1000.0, float(v))) for v in region]
+                if rx2 > rx1 and ry2 > ry1:
+                    valid_region = [round(rx1, 1), round(ry1, 1), round(rx2, 1), round(ry2, 1)]
+            except Exception:
+                valid_region = None
+
+        diff_pct: Optional[float] = None
+        if if_changed and valid_region is None and self._last_capture_thumb is not None:
+            diff_pct = self.compute_diff_pct(self._last_capture_thumb, raw_thumb)
+            if diff_pct is not None and diff_pct < 0.4:
+                return {
+                    "ok": True,
+                    "unchanged": True,
+                    "screen_changed_pct": diff_pct,
+                    "screen_size": [full_w, full_h],
+                    "cursor_norm": [cur_nx, cur_ny],
+                    "last_action_point": dict(self.last_action_point) if self.last_action_point else None,
+                }
+
+        if valid_region is None:
+            self._last_capture_thumb = raw_thumb
+
         draw = ImageDraw.Draw(img, "RGBA")
 
         # 1. Normalized 0..1000 border ruler ticks
@@ -245,7 +300,6 @@ class PCController:
                 draw.text((4, gy + 2), str(val), fill=(226, 232, 240, 230), font=self._font_sm)
 
         # 2. Current cursor marker (cyan diamond)
-        cx, cy = self.get_cursor_pos()
         if 0 <= cx < full_w and 0 <= cy < full_h:
             r = 8
             draw.polygon(
@@ -282,10 +336,21 @@ class PCController:
                 draw.rounded_rectangle([tx - 6, ty - 3, tx + 178, ty + 20], radius=5, fill=(15, 23, 42, 230), outline=(255, 45, 85, 240), width=2)
                 draw.text((tx, ty), label, fill=(255, 255, 255, 255), font=self._font_sm)
 
+        # Optional region crop (normalized 0..1000)
+        if valid_region is not None:
+            px1 = int(round((valid_region[0] / 1000.0) * full_w))
+            py1 = int(round((valid_region[1] / 1000.0) * full_h))
+            px2 = int(round((valid_region[2] / 1000.0) * full_w))
+            py2 = int(round((valid_region[3] / 1000.0) * full_h))
+            px2 = max(px1 + 1, min(full_w, px2))
+            py2 = max(py1 + 1, min(full_h, py2))
+            img = img.crop((px1, py1, px2, py2))
+
         # Resize proportionally for AI token efficiency
-        if full_w > max_width:
-            ratio = max_width / float(full_w)
-            resized = img.resize((max_width, int(round(full_h * ratio))), Image.Resampling.LANCZOS)
+        cur_w, cur_h = img.size
+        if cur_w > max_width:
+            ratio = max_width / float(cur_w)
+            resized = img.resize((max_width, max(1, int(round(cur_h * ratio)))), Image.Resampling.LANCZOS)
         else:
             resized = img
 
@@ -295,11 +360,11 @@ class PCController:
         b64 = base64.b64encode(buf.getvalue()).decode("ascii")
         data_url = f"data:image/jpeg;base64,{b64}"
 
-        self.last_preview_image = resized.copy()
-        self.last_screenshot_data_url = data_url
+        if valid_region is None:
+            self.last_preview_image = resized.copy()
+            self.last_screenshot_data_url = data_url
 
-        cur_nx, cur_ny = self.pixel_to_norm(cx, cy)
-        return {
+        out = {
             "ok": True,
             "screen_size": [full_w, full_h],
             "image_size": list(resized.size),
@@ -309,6 +374,11 @@ class PCController:
             "image_data_url": data_url,
             "mime_type": "image/jpeg",
         }
+        if valid_region is not None:
+            out["region"] = valid_region
+        if diff_pct is not None:
+            out["screen_changed_pct"] = diff_pct
+        return out
 
     # ------------------------------------------------------------------
     # Mouse Actions

@@ -41,7 +41,11 @@ from .creator_config import (
 )
 from .licensing import LicenseManager
 from .paths import get_resource_dir, is_frozen
-from .register_protocol import check_uri_scheme, register_uri_scheme
+from .register_protocol import (
+    check_uri_scheme,
+    ensure_windows_shortcuts,
+    register_uri_scheme,
+)
 from .safety import DEFAULT_AI_GUIDELINES, VISION_PRESETS, SafetyManager
 from .server import BridgeServer
 
@@ -569,19 +573,24 @@ class SafetyHUDApp:
         except Exception:
             pass
 
+        effective_mode = (
+            "mini"
+            if initial_mode == "mini"
+            else (self.safety.view_mode if self.safety.view_mode in ("full", "mini") else "full")
+        )
         self.root = tk.Tk()
         self.root.title("VidaPilot")
-        if initial_mode != "mini":
+        if effective_mode != "mini":
             self._set_locked_size(self.root, 480, 538)
         else:
             self._set_locked_size(self.root, 404, 198)
         self.root.configure(bg=BG_OBSIDIAN)
-        self.root.attributes("-topmost", True)
+        self._pinned = bool(self.safety.pinned)
+        self.root.attributes("-topmost", self._pinned)
         self.root.protocol("WM_DELETE_WINDOW", self._handle_close)
 
         self._view_mode = "full"
         self._active_tab = "control"
-        self._pinned = True
         self._preview_photo: Optional[ImageTk.PhotoImage] = None
         self._app_icon_photo: Optional[ImageTk.PhotoImage] = None
         self._app_icon_photos: dict[str, ImageTk.PhotoImage] = {}
@@ -610,8 +619,8 @@ class SafetyHUDApp:
         self._prepare_buttons()
         self._build_ui()
 
-        if initial_mode == "mini":
-            self._set_view_mode("mini")
+        if effective_mode == "mini":
+            self._set_view_mode("mini", persist=False)
 
         self.safety.on_state_change(lambda st: self.root.after(0, lambda: self._render_state(st)))
         self.safety.on_log(lambda entry: self.root.after(0, lambda: self._append_log(entry)))
@@ -954,7 +963,12 @@ class SafetyHUDApp:
 
         right = tk.Frame(self.hdr_frame, bg=BG_OBSIDIAN)
         right.pack(side="right")
-        self.pin_btn = _BoxButton(right, self._btns["pin_on"], self._toggle_pin, bg=BG_OBSIDIAN)
+        self.pin_btn = _BoxButton(
+            right,
+            self._btns["pin_on" if self._pinned else "pin_off"],
+            self._toggle_pin,
+            bg=BG_OBSIDIAN,
+        )
         self.pin_btn.pack(side="left", padx=(0, 6))
         self.view_toggle_btn = _BoxButton(right, self._btns["view_mini"], self._toggle_view_mode, bg=BG_OBSIDIAN)
         self.view_toggle_btn.pack(side="left")
@@ -1592,11 +1606,12 @@ class SafetyHUDApp:
         self._pinned = not self._pinned
         self.root.attributes("-topmost", self._pinned)
         self.pin_btn.set_photos(self._btns["pin_on" if self._pinned else "pin_off"])
+        self.safety.set_ui_prefs(pinned=self._pinned, source="gui")
 
     def _toggle_view_mode(self) -> None:
         self._set_view_mode("mini" if self._view_mode == "full" else "full")
 
-    def _set_view_mode(self, mode: str) -> None:
+    def _set_view_mode(self, mode: str, persist: bool = True) -> None:
         if mode == self._view_mode:
             return
         self._view_mode = mode
@@ -1614,6 +1629,8 @@ class SafetyHUDApp:
             self.full_frame.pack(fill="both", expand=True)
             self.view_toggle_btn.set_photos(self._btns["view_mini"])
             self._set_active_tab(self._active_tab)
+        if persist:
+            self.safety.set_ui_prefs(view_mode=mode, source="gui")
         self._apply_current_dwm()
 
     # ------------------------------------------------------------------
@@ -2137,13 +2154,17 @@ class SafetyHUDApp:
         self.safety.set_armed(not self.safety.armed, source="gui")
 
     def _trigger_estop(self) -> None:
-        self.safety.emergency_stop("Stop Button")
+        self.safety.emergency_stop("Stop Button", reset_auto_start=False)
 
     def _install_protocol(self) -> None:
         ok, msg = register_uri_scheme()
+        sc_ok, sc_msg = ensure_windows_shortcuts(create_desktop=True)
         self._refresh_protocol_status()
         if ok:
-            messagebox.showinfo("Auto-Launch Enabled", f"Browser launch ready for vidapilot://\n\n{msg}")
+            detail = f"Browser launch ready for vidapilot://\n\n{msg}"
+            if sc_ok:
+                detail += f"\n\n{sc_msg}"
+            messagebox.showinfo("Auto-Launch Enabled", detail)
         else:
             messagebox.showerror("Protocol Error", msg)
 

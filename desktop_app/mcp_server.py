@@ -31,11 +31,28 @@ _CLIENT_NAME = "MCP AI Client"
 
 TOOLS: List[dict] = [
     {
+        "name": "scan_desktop_ui",
+        "description": (
+            "Zero-screenshot Windows UI Automation scanner for the active desktop app. "
+            "Returns interactive buttons, inputs, tabs, menus, and hyperlinks with exact "
+            "normalized 0..1000 (norm_x, norm_y) click coordinates as compact text — "
+            "use this BEFORE capture_screen_with_crosshair to save vision tokens."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "max_elements": {"type": "integer", "minimum": 1, "maximum": 120, "default": 60, "description": "Maximum controls to return"},
+                "filter_text": {"type": "string", "description": "Optional case-insensitive filter matching control name, role, or ID"},
+            },
+        },
+    },
+    {
         "name": "capture_screen_with_crosshair",
         "description": (
             "Capture a normalized 0..1000 gridded screenshot of the user's screen with "
             "a red Last-Click Crosshair stamped at the previous action point. Prefer browser_dom_action "
-            "inside browsers and batch_actions for multi-step forms to minimize token usage."
+            "inside browsers, scan_desktop_ui on native Windows apps, and region / if_changed "
+            "to minimize token usage."
         ),
         "inputSchema": {
             "type": "object",
@@ -43,6 +60,14 @@ TOOLS: List[dict] = [
                 "draw_grid": {"type": "boolean", "description": "Draw 0..1000 ruler ticks", "default": True},
                 "max_width": {"type": "integer", "description": "Optional resize width cap in px (defaults to Rules preset)"},
                 "jpeg_quality": {"type": "integer", "description": "Optional JPEG quality 35..95 (defaults to Rules preset)"},
+                "region": {
+                    "type": "array",
+                    "items": {"type": "number", "minimum": 0, "maximum": 1000},
+                    "minItems": 4,
+                    "maxItems": 4,
+                    "description": "Optional normalized crop box [x1, y1, x2, y2] in 0..1000 coordinates",
+                },
+                "if_changed": {"type": "boolean", "default": False, "description": "Skip returning image bytes if the screen barely changed since the last full capture"},
             },
         },
     },
@@ -199,6 +224,7 @@ def _post_action(payload: dict) -> dict:
             "X-Auth-Token": token,
             "X-Client-Id": MCP_CLIENT_ID,
             "X-Client-Name": _CLIENT_NAME,
+            "X-Client-Pid": str(os.getpid()),
         },
     )
     try:
@@ -212,16 +238,32 @@ def _post_action(payload: dict) -> dict:
 
 
 def _handle_tool_call(name: str, args: dict) -> dict:
+    if name == "scan_desktop_ui":
+        payload = {
+            "action": "scan_desktop_ui",
+            "source": "mcp",
+            "max_elements": int(args.get("max_elements") or 60),
+            "filter_text": str(args.get("filter_text") or ""),
+        }
+        res = _post_action(payload)
+        return {
+            "isError": not bool(res.get("ok")),
+            "content": [{"type": "text", "text": json.dumps(res, ensure_ascii=False)}],
+        }
+
     if name == "capture_screen_with_crosshair":
         payload = {
             "action": "capture_screen",
             "source": "mcp",
             "draw_grid": bool(args.get("draw_grid", True)),
+            "if_changed": bool(args.get("if_changed", False)),
         }
         if args.get("max_width") is not None:
             payload["max_width"] = int(args["max_width"])
         if args.get("jpeg_quality") is not None:
             payload["jpeg_quality"] = int(args["jpeg_quality"])
+        if isinstance(args.get("region"), list) and len(args["region"]) == 4:
+            payload["region"] = args["region"]
         res = _post_action(payload)
         if not res.get("ok"):
             return {
@@ -235,6 +277,15 @@ def _handle_tool_call(name: str, args: dict) -> dict:
             "last_action_point": res.get("last_action_point"),
             "window_title": res.get("window_title"),
         }
+        if res.get("region") is not None:
+            meta["region"] = res["region"]
+        if res.get("screen_changed_pct") is not None:
+            meta["screen_changed_pct"] = res["screen_changed_pct"]
+        if res.get("unchanged"):
+            meta["unchanged"] = True
+            return {
+                "content": [{"type": "text", "text": json.dumps(meta, ensure_ascii=False)}]
+            }
         return {
             "content": [
                 {"type": "text", "text": json.dumps(meta, ensure_ascii=False)},
@@ -286,7 +337,13 @@ def _register_client_async(name: str) -> None:
         if not token:
             return
         data = json.dumps(
-            {"client_id": MCP_CLIENT_ID, "name": name, "kind": "ai", "detail": "MCP"}
+            {
+                "client_id": MCP_CLIENT_ID,
+                "name": name,
+                "kind": "ai",
+                "detail": "MCP",
+                "pid": os.getpid(),
+            }
         ).encode("utf-8")
         req = urllib.request.Request(
             url,
@@ -297,6 +354,7 @@ def _register_client_async(name: str) -> None:
                 "X-Auth-Token": token,
                 "X-Client-Id": MCP_CLIENT_ID,
                 "X-Client-Name": name,
+                "X-Client-Pid": str(os.getpid()),
             },
         )
         try:
@@ -308,61 +366,87 @@ def _register_client_async(name: str) -> None:
     threading.Thread(target=_worker, name="McpRegister", daemon=True).start()
 
 
+def _unregister_client_sync() -> None:
+    url = f"{_bridge_url()}/api/client/unregister"
+    token = _load_token()
+    if not token:
+        return
+    data = json.dumps({"client_id": MCP_CLIENT_ID}).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=data,
+        method="POST",
+        headers={
+            "Content-Type": "application/json",
+            "X-Auth-Token": token,
+            "X-Client-Id": MCP_CLIENT_ID,
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=0.8):
+            pass
+    except Exception:
+        pass
+
+
 def main() -> int:
     global _CLIENT_NAME
-    for line in sys.stdin:
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            msg = json.loads(line)
-        except Exception as exc:
-            sys.stderr.write(f"[mcp] invalid json: {exc}\n")
-            continue
+    try:
+        for line in sys.stdin:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                msg = json.loads(line)
+            except Exception as exc:
+                sys.stderr.write(f"[mcp] invalid json: {exc}\n")
+                continue
 
-        msg_id = msg.get("id")
-        method = msg.get("method", "")
-        params = msg.get("params") or {}
+            msg_id = msg.get("id")
+            method = msg.get("method", "")
+            params = msg.get("params") or {}
 
-        # Notifications do not receive responses
-        if msg_id is None:
-            continue
+            # Notifications do not receive responses
+            if msg_id is None:
+                continue
 
-        if method == "initialize":
-            client_info = params.get("clientInfo") or {}
-            cname = str(client_info.get("name", "")).strip()
-            if cname:
-                _CLIENT_NAME = f"{cname[:22]} (MCP)"
-            _register_client_async(_CLIENT_NAME)
-            _send(
-                {
-                    "jsonrpc": "2.0",
-                    "id": msg_id,
-                    "result": {
-                        "protocolVersion": PROTOCOL_VERSION,
-                        "capabilities": {"tools": {}},
-                        "serverInfo": {"name": "vidapilot", "version": "1.0.0"},
-                    },
-                }
-            )
-        elif method == "ping":
-            _send({"jsonrpc": "2.0", "id": msg_id, "result": {}})
-        elif method == "tools/list":
-            _send({"jsonrpc": "2.0", "id": msg_id, "result": {"tools": TOOLS}})
-        elif method == "tools/call":
-            name = str(params.get("name", ""))
-            args = params.get("arguments") or {}
-            res = _handle_tool_call(name, args)
-            _send({"jsonrpc": "2.0", "id": msg_id, "result": res})
-        else:
-            _send(
-                {
-                    "jsonrpc": "2.0",
-                    "id": msg_id,
-                    "error": {"code": -32601, "message": f"Method not found: {method}"},
-                }
-            )
-    return 0
+            if method == "initialize":
+                client_info = params.get("clientInfo") or {}
+                cname = str(client_info.get("name", "")).strip()
+                if cname:
+                    _CLIENT_NAME = f"{cname[:22]} (MCP)"
+                _register_client_async(_CLIENT_NAME)
+                _send(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": msg_id,
+                        "result": {
+                            "protocolVersion": PROTOCOL_VERSION,
+                            "capabilities": {"tools": {}},
+                            "serverInfo": {"name": "vidapilot", "version": "1.0.0"},
+                        },
+                    }
+                )
+            elif method == "ping":
+                _send({"jsonrpc": "2.0", "id": msg_id, "result": {}})
+            elif method == "tools/list":
+                _send({"jsonrpc": "2.0", "id": msg_id, "result": {"tools": TOOLS}})
+            elif method == "tools/call":
+                name = str(params.get("name", ""))
+                args = params.get("arguments") or {}
+                res = _handle_tool_call(name, args)
+                _send({"jsonrpc": "2.0", "id": msg_id, "result": res})
+            else:
+                _send(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": msg_id,
+                        "error": {"code": -32601, "message": f"Method not found: {method}"},
+                    }
+                )
+        return 0
+    finally:
+        _unregister_client_sync()
 
 
 if __name__ == "__main__":

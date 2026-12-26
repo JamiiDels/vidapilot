@@ -113,9 +113,10 @@ VISION_PRESETS = {
 
 DEFAULT_AI_GUIDELINES = (
     "- Inside Chrome/Edge/Comet, ALWAYS use browser_dom_action (scan_elements -> click_by_id/type_by_id) before taking screenshots.\n"
+    "- On native Windows desktop apps, call scan_desktop_ui first to get clickable button/input coordinates as cheap text instead of full screenshots.\n"
     "- Use batch_actions to combine up to 6 simple clicks/typing steps into ONE turn to save tokens and time.\n"
+    "- Use region crops or if_changed=true on capture_screen when checking a dialog or confirming an action.\n"
     "- Prefer keyboard shortcuts (Ctrl+L, Ctrl+T, Tab, Enter) over clicking tiny toolbar icons.\n"
-    "- Verify with capture_screen only after major navigation or if a click misses.\n"
     "- Never read passwords, click ads, or bypass confirmation prompts."
 )
 
@@ -127,7 +128,7 @@ INPUT_ACTIONS = {
     "keyboard_type",
     "keyboard_hotkey",
 }
-CAPTURE_ACTIONS = {"capture_screen"}
+CAPTURE_ACTIONS = {"capture_screen", "scan_desktop_ui"}
 BROWSER_ACTIONS = {"browser_action"}
 
 # Win32 virtual key codes
@@ -224,6 +225,9 @@ class SafetyManager:
         self.ai_guidelines: str = str(self.config.get("ai_guidelines") or DEFAULT_AI_GUIDELINES)
         self.auto_start_on_prompt: bool = bool(self.config.get("auto_start_on_prompt", False))
         self.turbo_mode: bool = bool(self.config.get("turbo_mode", False))
+        self.pinned: bool = bool(self.config.get("pinned", True))
+        raw_view_mode = str(self.config.get("view_mode", "full")).lower()
+        self.view_mode: str = raw_view_mode if raw_view_mode in ("full", "mini") else "full"
         self.min_action_interval_ms: int = int(
             80 if self.turbo_mode else self.config.get("min_action_interval_ms", VISION_PRESETS[self.vision_preset]["min_interval_ms"])
         )
@@ -260,6 +264,8 @@ class SafetyManager:
                     data.setdefault("ai_guidelines", DEFAULT_AI_GUIDELINES)
                     data.setdefault("auto_start_on_prompt", False)
                     data.setdefault("turbo_mode", False)
+                    data.setdefault("pinned", True)
+                    data.setdefault("view_mode", "full")
                     data.setdefault("min_action_interval_ms", VISION_PRESETS["eco"]["min_interval_ms"])
                     data.setdefault("blocked_windows", list(DEFAULT_BLOCKED_WINDOWS))
                     data.setdefault("terminal_windows", list(DEFAULT_TERMINAL_WINDOWS))
@@ -274,6 +280,8 @@ class SafetyManager:
             "ai_guidelines": DEFAULT_AI_GUIDELINES,
             "auto_start_on_prompt": False,
             "turbo_mode": False,
+            "pinned": True,
+            "view_mode": "full",
             "min_action_interval_ms": VISION_PRESETS["eco"]["min_interval_ms"],
             "blocked_windows": list(DEFAULT_BLOCKED_WINDOWS),
             "terminal_windows": list(DEFAULT_TERMINAL_WINDOWS),
@@ -289,6 +297,8 @@ class SafetyManager:
             "ai_guidelines": self.ai_guidelines,
             "auto_start_on_prompt": self.auto_start_on_prompt,
             "turbo_mode": self.turbo_mode,
+            "pinned": self.pinned,
+            "view_mode": self.view_mode,
             "min_action_interval_ms": self.min_action_interval_ms,
             "blocked_windows": self.blocked_windows,
             "terminal_windows": self.terminal_windows,
@@ -474,10 +484,45 @@ class SafetyManager:
         self._emit_state()
         return self.get_state()
 
-    def emergency_stop(self, reason: str = "Manual Emergency Stop") -> dict:
+    def set_ui_prefs(
+        self,
+        pinned: Optional[bool] = None,
+        view_mode: Optional[str] = None,
+        source: str = "gui",
+    ) -> dict:
+        with self._lock:
+            changed = False
+            if pinned is not None:
+                self.pinned = bool(pinned)
+                changed = True
+            if view_mode is not None:
+                vm = str(view_mode).strip().lower()
+                if vm not in ("full", "mini"):
+                    raise ValueError(f"Invalid view_mode: {view_mode}. Expected 'full' or 'mini'.")
+                self.view_mode = vm
+                changed = True
+            if changed:
+                self._save_config()
+                self.log_event(
+                    source,
+                    "set_ui_prefs",
+                    f"pinned={self.pinned},view_mode={self.view_mode}",
+                    "ok",
+                    "Updated UI preferences",
+                )
+        if changed:
+            self._emit_state()
+        return self.get_state()
+
+    def emergency_stop(
+        self,
+        reason: str = "Manual Emergency Stop",
+        reset_auto_start: bool = True,
+    ) -> dict:
         with self._lock:
             self.armed = False
-            self.auto_start_on_prompt = False
+            if reset_auto_start:
+                self.auto_start_on_prompt = False
             self._last_stop_reason = reason
             cancelled = list(self._pending_approvals.keys())
             self._pending_approvals.clear()
@@ -641,6 +686,15 @@ class SafetyManager:
 
         return {"decision": "allow", "reason": "Policy check passed", "window_title": window_title}
 
+    def get_input_cooldown_ms(self) -> int:
+        """Return remaining cooldown ms before the next physical input action (0 if ready)."""
+        with self._lock:
+            if self._last_input_ts <= 0 or self.min_action_interval_ms <= 0:
+                return 0
+            elapsed_ms = (time.monotonic() - self._last_input_ts) * 1000.0
+            remaining = self.min_action_interval_ms - elapsed_ms
+            return max(0, int(remaining + 0.999)) if remaining > 0 else 0
+
     def mark_input_executed(self) -> None:
         with self._lock:
             self._last_input_ts = time.monotonic()
@@ -772,6 +826,8 @@ class SafetyManager:
                 "ai_guidelines": self.ai_guidelines,
                 "auto_start_on_prompt": self.auto_start_on_prompt,
                 "turbo_mode": self.turbo_mode,
+                "pinned": self.pinned,
+                "view_mode": self.view_mode,
                 "last_stop_reason": self._last_stop_reason,
                 "min_action_interval_ms": self.min_action_interval_ms,
                 "blocked_windows": list(self.blocked_windows),

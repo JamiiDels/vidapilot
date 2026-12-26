@@ -152,6 +152,38 @@ def _run_gui(host: str, port: int, initial_mode: str = "full") -> int:
         license_mgr=license_mgr,
     )
     hud_ref["hud"] = hud
+    if sys.platform == "win32":
+        def _prewarm_uia() -> None:
+            try:
+                from desktop_app.ui_scanner import prewarm_ui_scanner
+
+                prewarm_ui_scanner()
+            except Exception:
+                pass
+
+        threading.Thread(
+            target=_prewarm_uia,
+            name="UIAPrewarmBootstrap",
+            daemon=True,
+        ).start()
+    if sys.platform == "win32" and getattr(sys, "frozen", False):
+        def _auto_register_windows() -> None:
+            try:
+                from desktop_app.register_protocol import (
+                    ensure_windows_shortcuts,
+                    register_uri_scheme,
+                )
+
+                register_uri_scheme()
+                ensure_windows_shortcuts(create_desktop=False)
+            except Exception:
+                pass
+
+        threading.Thread(
+            target=_auto_register_windows,
+            name="WindowsIntegrationThread",
+            daemon=True,
+        ).start()
     hud.run()
     return 0
 
